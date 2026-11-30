@@ -1,11 +1,12 @@
 "use client";
 
-import { Bell, LogOut, Menu, Search } from "lucide-react";
+import { LogOut, Menu, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { IconButton } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
 import { Avatar } from "@/components/avatar";
+import { NotificationBell } from "@/components/shell/notification-bell";
 import { useMe } from "@/lib/hooks";
 
 const ROLE_LABEL = { sdm: "SDM",
@@ -65,9 +66,7 @@ export function Header({ onMenu }: { onMenu: () => void }) {
       </form>
 
       <div className="ml-auto flex items-center gap-2">
-        <IconButton label="Notifikasi (segera hadir)" disabled>
-          <Bell className="size-5" />
-        </IconButton>
+        <NotificationBell />
         <div className="relative" ref={menuRef}>
           <button
             type="button"

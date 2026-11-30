@@ -388,6 +388,14 @@ class Repository(
     }
 
     /** Slip ubar yang sudah terbit, terbaru dulu (D68). Disimpan agar tetap terbaca saat offline. */
+    /** Notifikasi terbaru (D73); salinan terakhir dipakai saat offline. */
+    suspend fun notifications(): List<AppNotification> =
+        cached("notifications", ListSerializer(AppNotification.serializer())) { notifications().data }
+
+    suspend fun readNotification(id: String) {
+        call { readNotification(id) }
+    }
+
     suspend fun payslips(): List<PayslipSummary> = cached("payslips", ListSerializer(PayslipSummary.serializer())) { payslips().data }
 
     /** Rincian satu slip; membukanya menandai notifikasi slip itu sudah dibaca di server. */

@@ -466,6 +466,28 @@ class ScreenshotTest {
     }
 
     @Test
+    fun homeNotificationStack() = shot {
+        // Lebih dari satu pemberitahuan: kartu bertumpuk yang bisa digeser dengan titik penanda (D73).
+        Box(Modifier.fillMaxSize()) {
+            MainTabs(
+                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null,
+                onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onRefresh = {}, onPersonalData = {}, onChangePassword = {}, onLogout = {},
+                announcements = announcements,
+                notifications = listOf(
+                    id.albahjah.hris.data.AppNotification(
+                        id = "n1", type = "approval_pending", refId = "a1", title = "Pengajuan cuti/izin menunggu persetujuan",
+                        body = "Siti Aminah mengajukan cuti/izin. Buka Persetujuan untuk memutuskan.", createdAt = "2026-11-30T02:00:00Z",
+                    ),
+                    id.albahjah.hris.data.AppNotification(
+                        id = "n2", type = "request_decided", refId = "r1", title = "Pengajuan cuti/izin disetujui",
+                        body = "Pengajuan Anda sudah disetujui.", createdAt = "2026-11-30T01:00:00Z",
+                    ),
+                ),
+            )
+        }
+    }
+
+    @Test
     fun announcementPopupCountdown() = shot {
         Box(Modifier.fillMaxSize()) {
             MainTabs(

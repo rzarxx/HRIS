@@ -47,6 +47,7 @@ export type OfficeLocation = Schemas["OfficeLocation"];
 export type Shift = Schemas["Shift"];
 export type Holiday = Schemas["Holiday"];
 export type WorkArrangement = Schemas["WorkArrangement"];
+export type AppNotification = Schemas["Notification"];
 export type AttendanceReviewItem = Schemas["AttendanceReviewItem"];
 export type AttendanceMonitorItem = Schemas["AttendanceMonitorItem"];
 export type AttendanceAttempt = Schemas["AttendanceAttempt"];

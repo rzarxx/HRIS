@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import id.albahjah.hris.BuildConfig
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import id.albahjah.hris.data.AnnouncementAttachment
+import id.albahjah.hris.data.AppNotification
 import id.albahjah.hris.data.AppVersion
 import id.albahjah.hris.data.UpdateLevel
 import id.albahjah.hris.data.AttendanceRecord
@@ -92,6 +93,8 @@ fun MainScreen(
     // Lampiran yang sedang dibuka: (id pengumuman, lampiran).
     var viewing by remember { mutableStateOf<Pair<String, AnnouncementAttachment>?>(null) }
     val payslips = remember(repository) { PayslipController(repository, scope) }
+    // Notifikasi pengajuan dan slip (D73), dimuat bersama pengumuman setiap aplikasi kembali ke depan.
+    val notices = remember(repository) { NotificationController(repository, scope) }
     var openPayslipId by rememberSaveable { mutableStateOf<String?>(null) }
     // PDF slip yang sedang dibuka layar penuh.
     var viewingSlip by remember { mutableStateOf<Payslip?>(null) }
@@ -179,6 +182,7 @@ fun MainScreen(
         val job = scope.launch { announcements.poll() }
         // Slip baru terbit dicek setiap aplikasi kembali ke depan (belum ada notifikasi push, D68).
         if (canPayslip) payslips.refresh()
+        notices.refresh()
         onPauseOrDispose { job.cancel() }
     }
 
@@ -335,6 +339,13 @@ fun MainScreen(
                 onOpen = { openPayslipId = it.id },
                 onRefresh = { payslips.refresh() },
             ),
+            notifications = notices.unreadRequests,
+            onNotification = {
+                // Approver langsung ke kotak Persetujuan; pemohon ke daftar pengajuannya.
+                notices.markRead(it.id)
+                requestsView = if (it.type == "approval_pending" && canApprove) RequestsView.Inbox else RequestsView.Mine
+                tab = MainTab.Requests
+            },
         ) }
         if (popup != null) {
             val repeat = popup.readAt != null
@@ -424,6 +435,8 @@ fun MainTabs(
     onUpdate: () -> Unit = {},
     onCheckUpdate: (() -> Unit)? = null,
     payslips: PayslipUi = PayslipUi(),
+    notifications: List<AppNotification> = emptyList(),
+    onNotification: (AppNotification) -> Unit = {},
 ) {
     // Isi tab menjadi sumber blur; bottom bar kaca mengambang di atasnya.
     val haze = remember { HazeState() }
@@ -456,6 +469,8 @@ fun MainTabs(
                         newPayslip = payslips.items?.firstOrNull { it.unread }?.takeIf { payslips.enabled },
                         unreadPayslips = if (payslips.enabled) payslips.unread else 0,
                         onOpenPayslip = payslips.onOpen,
+                        notifications = notifications,
+                        onNotification = onNotification,
                         footer = footer,
                         offlineSince = offlineSince,
                         update = update,

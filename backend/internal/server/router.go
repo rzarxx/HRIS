@@ -103,6 +103,7 @@ func routes(d Deps) []Route {
 		// Notifikasi di aplikasi milik sendiri (D68).
 		{http.MethodGet, "/v1/notifications", AnyUser, nil, d.Payroll.Notifications},
 		{http.MethodPost, "/v1/notifications/{id}/read", AnyUser, nil, d.Payroll.ReadNotification},
+		{http.MethodPost, "/v1/notifications/read-all", AnyUser, nil, d.Payroll.ReadAllNotifications},
 		// Slip ubar sendiri, hanya periode final atau dibayar (D68).
 		guarded(http.MethodGet, "/v1/payslips", d.Payroll.MyPayslips, permission.PayslipRead),
 		guarded(http.MethodGet, "/v1/payslips/{id}", d.Payroll.MyPayslip, permission.PayslipRead),

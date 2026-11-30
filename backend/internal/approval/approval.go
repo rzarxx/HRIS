@@ -189,11 +189,17 @@ func Start(ctx context.Context, q *store.Queries, kind store.RequestKind, reques
 			since = pgconv.Time(now)
 			first = false
 		}
-		if _, err := q.InsertApproval(ctx, store.InsertApprovalParams{
+		row, err := q.InsertApproval(ctx, store.InsertApprovalParams{
 			RequestType: kind, RequestID: requestID, RequesterEmployeeID: requester, StepOrder: int16(i + 1),
 			ApproverRole: p.role, AssignedEmployeeID: p.assigned, Status: status, Note: note, PendingSince: since, ActedAt: acted,
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		if status == store.ApprovalStepStatusPending {
+			if err := notifyPending(ctx, q, row); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -437,6 +443,9 @@ func (s *Service) decide(ctx context.Context, p auth.Principal, ip *netip.Addr, 
 		}
 		if final != store.RequestStatusPending {
 			if err := kind.Decided(ctx, q, a.RequestID, final, now); err != nil {
+				return err
+			}
+			if err := notifyDecided(ctx, q, a.RequestType, a.RequestID, a.RequesterEmployeeID, final); err != nil {
 				return err
 			}
 		}

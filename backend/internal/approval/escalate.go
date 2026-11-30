@@ -104,16 +104,22 @@ func activateNext(ctx context.Context, q *store.Queries, steps []store.Approval,
 			skipped = true
 			continue
 		}
-		return true, q.ActivateApproval(ctx, store.ActivateApprovalParams{ID: st.ID, PendingSince: pgconv.Time(now)})
+		if err := q.ActivateApproval(ctx, store.ActivateApprovalParams{ID: st.ID, PendingSince: pgconv.Time(now)}); err != nil {
+			return false, err
+		}
+		return true, notifyPending(ctx, q, st)
 	}
 	if !skipped || sdmApproved || len(steps) == 0 {
 		return false, nil
 	}
-	_, err = q.InsertApproval(ctx, store.InsertApprovalParams{
+	row, err := q.InsertApproval(ctx, store.InsertApprovalParams{
 		RequestType: sample.RequestType, RequestID: sample.RequestID, RequesterEmployeeID: sample.RequesterEmployeeID,
 		StepOrder: last + 1, ApproverRole: store.UserRoleSdm, Status: store.ApprovalStepStatusPending, PendingSince: pgconv.Time(now),
 	})
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	return true, notifyPending(ctx, q, row)
 }
 
 // Escalate melewati langkah kepala unit yang approvernya sedang cuti atau sudah melewati batas
@@ -224,6 +230,12 @@ func (s *Service) escalate(ctx context.Context, id uuid.UUID, kindName store.Req
 			if err := kind.Decided(ctx, q, requestID, store.RequestStatusApproved, now); err != nil {
 				return err
 			}
+			if err := notifyDecided(ctx, q, kindName, requestID, cur.RequesterEmployeeID, store.RequestStatusApproved); err != nil {
+				return err
+			}
+		}
+		if err := notifyEscalated(ctx, q, *cur, reason); err != nil {
+			return err
 		}
 		escalated = true
 		return audit.Write(ctx, q, audit.Entry{

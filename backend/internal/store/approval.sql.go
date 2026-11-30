@@ -26,6 +26,33 @@ func (q *Queries) ActivateApproval(ctx context.Context, arg ActivateApprovalPara
 	return err
 }
 
+const activeSDMEmployees = `-- name: ActiveSDMEmployees :many
+SELECT u.employee_id FROM users u
+JOIN employees e ON e.id = u.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
+WHERE u.role = 'sdm' AND u.is_active
+`
+
+// SDM aktif yang menerima notifikasi langkah pool SDM.
+func (q *Queries) ActiveSDMEmployees(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, activeSDMEmployees)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var employee_id uuid.UUID
+		if err := rows.Scan(&employee_id); err != nil {
+			return nil, err
+		}
+		items = append(items, employee_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteFlowSteps = `-- name: DeleteFlowSteps :exec
 DELETE FROM approval_flow_steps WHERE request_type = $1
 `
@@ -140,6 +167,17 @@ func (q *Queries) GetRequesterHeads(ctx context.Context, id uuid.UUID) (GetReque
 	return i, err
 }
 
+const getRequesterName = `-- name: GetRequesterName :one
+SELECT full_name FROM employees WHERE id = $1
+`
+
+func (q *Queries) GetRequesterName(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getRequesterName, id)
+	var full_name string
+	err := row.Scan(&full_name)
+	return full_name, err
+}
+
 const insertApproval = `-- name: InsertApproval :one
 INSERT INTO approvals (request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note, pending_since, acted_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -203,6 +241,32 @@ type InsertFlowStepParams struct {
 
 func (q *Queries) InsertFlowStep(ctx context.Context, arg InsertFlowStepParams) error {
 	_, err := q.db.Exec(ctx, insertFlowStep, arg.RequestType, arg.StepOrder, arg.ApproverRole)
+	return err
+}
+
+const insertNotifications = `-- name: InsertNotifications :exec
+INSERT INTO notifications (employee_id, type, ref_id, title, body)
+SELECT unnest($1::uuid[]), $2, $3, $4, $5
+ON CONFLICT (employee_id, type, ref_id) DO NOTHING
+`
+
+type InsertNotificationsParams struct {
+	EmployeeIds []uuid.UUID
+	Type        NotificationType
+	RefID       uuid.NullUUID
+	Title       string
+	Body        string
+}
+
+// Notifikasi pengajuan (D73). Satu notifikasi per penerima, jenis, dan rujukan; aman diulang.
+func (q *Queries) InsertNotifications(ctx context.Context, arg InsertNotificationsParams) error {
+	_, err := q.db.Exec(ctx, insertNotifications,
+		arg.EmployeeIds,
+		arg.Type,
+		arg.RefID,
+		arg.Title,
+		arg.Body,
+	)
 	return err
 }
 

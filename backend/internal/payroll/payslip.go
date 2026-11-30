@@ -306,6 +306,20 @@ func (s *Service) ReadNotification(ctx context.Context, employeeID, id uuid.UUID
 	return nil
 }
 
+// ReadAllNotifications menandai semua notifikasi milik sendiri dibaca (D73).
+func (s *Service) ReadAllNotifications(ctx context.Context, employeeID uuid.UUID) error {
+	_, err := s.q.MarkAllNotificationsRead(ctx, employeeID)
+	return err
+}
+
+// ReadAllNotifications menangani POST /v1/notifications/read-all.
+func (h *Handler) ReadAllNotifications(w http.ResponseWriter, r *http.Request) error {
+	if err := h.svc.ReadAllNotifications(r.Context(), principal(r).EmployeeID); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}
+
 func principal(r *http.Request) auth.Principal {
 	p, _ := auth.PrincipalFrom(r.Context())
 	return p

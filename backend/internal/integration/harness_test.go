@@ -279,6 +279,7 @@ func fresh(t *testing.T, opt options) *httptest.Server {
 		settingsSvc.SetClock(opt.clock)
 	}
 	approvalSvc.Register(store.RequestKindLeave, leaveSvc)
+	testApproval = approvalSvc
 	srv := httptest.NewServer(server.New(server.Deps{
 		Auth:         auth.NewHandler(authSvc, false, "", limiter),
 		Org:          org.NewHandler(org.NewService(appPool)),
@@ -479,6 +480,9 @@ func data[T any](t *testing.T, r response) T {
 }
 
 const sdmEmail = devsim.SeedSDMEmail
+
+// testApproval adalah layanan persetujuan server tes terakhir, untuk memanggil job eskalasi (D72).
+var testApproval *approval.Service
 
 func login(t *testing.T, srv *httptest.Server, email, password string) *client {
 	t.Helper()

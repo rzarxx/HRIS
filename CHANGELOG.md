@@ -7,6 +7,11 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
 ## Belum dirilis
 
 ### Ditambahkan
+- **Pengajuan tidak lagi tertahan di kadiv (D72).**
+  - Semua pengajuan wajib melewati kadiv; langkah kadiv tidak bisa dihapus dari Pengaturan Pengajuan.
+  - Kadiv yang sedang cuti atau izin langsung dilewati ke langkah berikutnya.
+  - Kadiv yang belum memutuskan dalam 2 hari kerja (Senin–Jumat di luar hari libur) dilewati, dan pengajuan
+    langsung ke SDM. Alasannya tampil di timeline pengajuan dan dicatat di audit `approval.escalated`.
 - **Pulang otomatis untuk yang lupa absen pulang (D69).** Job harian kini menutup presensi tanpa jam pulang dengan jam
   akhir shift (atau jam masuk bila tanpa shift). Status tidak berubah dan periode ubar yang sudah diajukan dilewati.
   - Review Presensi punya bagian **Pulang otomatis**: SDM memilih **Sesuai**, **Ubah jam pulang**, atau **Tidak hadir**.

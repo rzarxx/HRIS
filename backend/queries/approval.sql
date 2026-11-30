@@ -18,8 +18,8 @@ LEFT JOIN users du ON du.employee_id = d.head_employee_id AND du.is_active
 WHERE e.id = $1 AND e.deleted_at IS NULL;
 
 -- name: InsertApproval :one
-INSERT INTO approvals (request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO approvals (request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note, pending_since, acted_at)
+VALUES (@request_type, @request_id, @requester_employee_id, @step_order, @approver_role, @assigned_employee_id, @status, @note, @pending_since, @acted_at)
 RETURNING *;
 
 -- name: ListApprovalsForRequest :many
@@ -46,7 +46,7 @@ SELECT * FROM approvals WHERE request_type = $1 AND request_id = $2 ORDER BY ste
 UPDATE approvals SET status = @status, note = @note, acted_by = @acted_by, acted_at = @acted_at WHERE id = @id;
 
 -- name: ActivateApproval :exec
-UPDATE approvals SET status = 'pending' WHERE id = $1 AND status = 'waiting';
+UPDATE approvals SET status = 'pending', pending_since = @pending_since WHERE id = @id AND status = 'waiting';
 
 -- name: SkipOpenApprovals :exec
 UPDATE approvals SET status = 'skipped'
@@ -70,3 +70,22 @@ FROM approvals a
 JOIN employees e ON e.id = a.requester_employee_id
 JOIN subdivisions s ON s.id = e.subdivision_id
 WHERE a.id = $1;
+
+-- Langkah yang dilewati sistem (D72): approver cuti atau tidak merespons. Catatan menjelaskan alasannya.
+-- name: SkipApproval :exec
+UPDATE approvals SET status = 'skipped', note = @note, acted_at = @acted_at
+WHERE id = @id AND status IN ('waiting', 'pending');
+
+-- Pegawai yang sedang cuti atau izin disetujui pada tanggal itu (D72).
+-- name: EmployeesOnLeave :many
+SELECT DISTINCT employee_id FROM leave_requests
+WHERE status = 'approved' AND employee_id = ANY(@employee_ids::uuid[])
+  AND @on_date::date BETWEEN start_date AND end_date;
+
+-- Langkah kepala unit yang sedang menunggu keputusan, untuk job eskalasi (D72).
+-- name: ListPendingHeadApprovals :many
+SELECT id, request_type, request_id, step_order, approver_role, assigned_employee_id, pending_since
+FROM approvals
+WHERE status = 'pending' AND assigned_employee_id IS NOT NULL
+ORDER BY pending_since;
+

@@ -353,12 +353,6 @@ func (c *client) do(method, path string, body any) response {
 	return c.send(method, path, reader, contentType)
 }
 
-// upload mengirim multipart: bagian payload berisi JSON dan berkas di field.
-func (c *client) upload(path string, payload any, field string, files ...[]byte) response {
-	c.t.Helper()
-	return c.uploadParts(path, payload, filePart{field, files})
-}
-
 // filePart adalah berkas-berkas untuk satu field multipart.
 type filePart struct {
 	field string

@@ -78,8 +78,8 @@ func Reset(ctx context.Context, pool *pgxpool.Pool) error {
 
 // Seed mengisi data dummy realistis: 4 divisi, 11 subdiv, 58 Pejuang, pengumuman, satu akun SDM.
 func Seed(ctx context.Context, pool *pgxpool.Pool, sdmPassword string, now time.Time) error {
-	if len(sdmPassword) < 10 {
-		return fmt.Errorf("SEED_SDM_PASSWORD minimal 10 karakter")
+	if len(sdmPassword) < 6 {
+		return fmt.Errorf("SEED_SDM_PASSWORD minimal 6 karakter")
 	}
 	hash, err := auth.HashPassword(sdmPassword)
 	if err != nil {

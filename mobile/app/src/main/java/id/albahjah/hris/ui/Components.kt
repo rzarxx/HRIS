@@ -128,16 +128,6 @@ fun SectionCard(
     )
 }
 
-@Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = Hc.InkSoft,
-        modifier = modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp),
-    )
-}
-
 /** Ikon dalam lingkaran berwarna sesuai [tone]. */
 @Composable
 fun IconBadge(icon: ImageVector, tone: Tone, size: Dp = 44.dp) {

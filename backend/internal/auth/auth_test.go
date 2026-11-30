@@ -289,6 +289,12 @@ func TestValidatePassword(t *testing.T) {
 	}{
 		{"abc12", "", false},
 		{"kopi71", "", true}, // 6 karakter cukup (D70)
+		{"123456", "", false},
+		{"Password", "", false},
+		{"bismillah", "", false},
+		{"aaaaaaa", "", false},
+		{"987654", "", false},
+		{"abcdef", "", false},
 		{"pejuang123", "", false},
 		{"PEJUANG123", "", false},
 		{"sdm@pejuang.id", "sdm@pejuang.id", false},

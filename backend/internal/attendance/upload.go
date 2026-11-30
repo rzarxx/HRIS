@@ -24,17 +24,8 @@ func errTooLarge() error {
 	return httpx.NewError(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Ukuran foto melebihi batas. Silakan ambil ulang.")
 }
 
-// readUpload membaca body multipart (bagian `payload` berisi JSON dan berkas JPEG di field) atau
-// JSON biasa. JSON biasa hanya berguna di development, tempat presensi boleh tanpa selfie (D36).
-func readUpload(r *http.Request, payload any, field string, maxFiles int) ([][]byte, error) {
-	files, err := readUploadFields(r, payload, map[string]int{field: maxFiles})
-	if err != nil {
-		return nil, err
-	}
-	return files[field], nil
-}
-
-// readUploadFields seperti readUpload untuk beberapa field berkas sekaligus, masing-masing dengan
+// readUploadFields membaca body multipart (bagian `payload` berisi JSON dan berkas JPEG per field) atau
+// JSON biasa (hanya berguna di development, tempat presensi boleh tanpa selfie, D36). Tiap field punya
 // jumlah maksimumnya, misalnya selfie dan foto gerakan liveness (D50).
 func readUploadFields(r *http.Request, payload any, limits map[string]int) (map[string][][]byte, error) {
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))

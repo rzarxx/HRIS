@@ -162,7 +162,7 @@ func resetMFA(ctx context.Context, q *store.Queries, user store.User, entry audi
 // ResetMFA menghapus A2F akun SDM atau super admin lain, misalnya karena HP authenticator hilang (D71).
 // A2F akun sendiri direset lewat perintah server hris-superadmin reset-mfa.
 func (s *Service) ResetMFA(ctx context.Context, actor Principal, id uuid.UUID, ip *netip.Addr) error {
-	return database.InTx(ctx, s.pool, func(q *store.Queries) error {
+	err := database.InTx(ctx, s.pool, func(q *store.Queries) error {
 		if id == actor.UserID {
 			return errSelfAction("A2F akun sendiri direset super admin lain atau lewat perintah di server.")
 		}
@@ -175,6 +175,11 @@ func (s *Service) ResetMFA(ctx context.Context, actor Principal, id uuid.UUID, i
 		}
 		return resetMFA(ctx, q, user, audit.Entry{UserID: audit.Actor(actor.UserID), IP: ip}, "panel")
 	})
+	if err != nil {
+		return err
+	}
+	s.notifySecurity(ctx, id, "mfa_reset", "A2F (authenticator) direset oleh super admin dan semua sesi dikeluarkan")
+	return nil
 }
 
 // AdminResetMFA melayani DELETE /v1/admin/users/{user_id}/mfa.

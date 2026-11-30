@@ -268,35 +268,6 @@ func (q *Queries) GetDeviceStatus(ctx context.Context, id uuid.UUID) (DeviceStat
 	return status, err
 }
 
-const getEmployeeAccount = `-- name: GetEmployeeAccount :one
-SELECT u.id AS user_id, u.role, u.is_active, u.locked_until,
-       (m.enabled_at IS NOT NULL)::boolean AS mfa_enabled
-FROM users u
-LEFT JOIN user_mfa m ON m.user_id = u.id
-WHERE u.employee_id = $1
-`
-
-type GetEmployeeAccountRow struct {
-	UserID      uuid.UUID
-	Role        UserRole
-	IsActive    bool
-	LockedUntil pgtype.Timestamptz
-	MfaEnabled  bool
-}
-
-func (q *Queries) GetEmployeeAccount(ctx context.Context, employeeID uuid.UUID) (GetEmployeeAccountRow, error) {
-	row := q.db.QueryRow(ctx, getEmployeeAccount, employeeID)
-	var i GetEmployeeAccountRow
-	err := row.Scan(
-		&i.UserID,
-		&i.Role,
-		&i.IsActive,
-		&i.LockedUntil,
-		&i.MfaEnabled,
-	)
-	return i, err
-}
-
 const getMe = `-- name: GetMe :one
 SELECT u.id AS user_id, u.employee_id, u.role, u.email, u.must_change_password, u.mfa_required,
        e.full_name, e.nip, e.position, e.phone, e.photo_updated_at, (e.photo_key IS NOT NULL)::boolean AS has_photo,

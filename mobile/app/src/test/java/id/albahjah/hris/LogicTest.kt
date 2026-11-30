@@ -872,3 +872,43 @@ class RequestHashTest {
         assertEquals("4600000.00", slip.items.single().amount)
     }
 }
+
+class ZoomTest {
+    private fun state() = id.albahjah.hris.ui.ZoomState().apply { size = androidx.compose.ui.unit.IntSize(1000, 1400) }
+
+    @Test
+    fun pinchKeepsFingerPointAndClampsScale() {
+        val z = state()
+        val finger = androidx.compose.ui.geometry.Offset(800f, 700f)
+        z.transform(finger, 2f, androidx.compose.ui.geometry.Offset.Zero)
+        assertEquals(2f, z.scale, 0.001f)
+        // Titik di bawah jari tetap di tempatnya: (800 - 500) * (1 - 2) = -300.
+        assertEquals(-300f, z.offset.x, 0.001f)
+        z.transform(finger, 10f, androidx.compose.ui.geometry.Offset.Zero)
+        assertEquals(id.albahjah.hris.ui.MAX_ZOOM, z.scale, 0.001f)
+        z.transform(finger, 0.01f, androidx.compose.ui.geometry.Offset.Zero)
+        assertEquals(1f, z.scale, 0.001f)
+        assertEquals(androidx.compose.ui.geometry.Offset.Zero, z.offset)
+    }
+
+    @Test
+    fun panStaysInsideFrame() {
+        val z = state()
+        z.transform(androidx.compose.ui.geometry.Offset(500f, 700f), 2f, androidx.compose.ui.geometry.Offset.Zero)
+        z.transform(androidx.compose.ui.geometry.Offset(500f, 700f), 1f, androidx.compose.ui.geometry.Offset(5000f, -5000f))
+        // Skala 2 pada lebar 1000 dan tinggi 1400: geseran maksimal 500 dan 700.
+        assertEquals(500f, z.offset.x, 0.001f)
+        assertEquals(-700f, z.offset.y, 0.001f)
+    }
+
+    @Test
+    fun doubleTapZoomsInAndBack() {
+        val z = state()
+        z.toggle(androidx.compose.ui.geometry.Offset(100f, 100f))
+        assertEquals(id.albahjah.hris.ui.DOUBLE_TAP_ZOOM, z.scale, 0.001f)
+        assertTrue(z.zoomed)
+        z.toggle(androidx.compose.ui.geometry.Offset(100f, 100f))
+        assertEquals(1f, z.scale, 0.001f)
+        assertFalse(z.zoomed)
+    }
+}

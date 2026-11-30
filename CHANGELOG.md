@@ -7,6 +7,9 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
 ## Belum dirilis
 
 ### Ditambahkan
+- **PDF dan gambar di aplikasi bisa diperbesar.** Slip ubar dan lampiran pengumuman yang dibuka layar penuh
+  kini bisa dicubit dua jari (sampai 5 kali), diketuk dua kali untuk perbesar atau kembali, dan digeser saat
+  diperbesar. Halaman yang diperbesar dirender ulang lebih tajam agar angka tetap jelas.
 - **Pengajuan tidak lagi tertahan di kadiv (D72).**
   - Semua pengajuan wajib melewati kadiv; langkah kadiv tidak bisa dihapus dari Pengaturan Pengajuan.
   - Kadiv yang sedang cuti atau izin langsung dilewati ke langkah berikutnya.

@@ -126,9 +126,9 @@ type planned struct {
 }
 
 // Plan menentukan approver tiap langkah (F12): subdiv dan kadiv adalah kepala unit pemohon, sdm
-// adalah pool. Langkah yang approvernya pemohon sendiri atau kepalanya belum ditetapkan dilewati;
-// bila semua langkah terlewati, SDM tetap memutuskan.
-func Plan(flow []store.UserRole, requester uuid.UUID, subdivHead, divHead uuid.NullUUID) []planned {
+// adalah pool. Langkah yang approvernya pemohon sendiri, kepalanya belum ditetapkan (atau akunnya
+// nonaktif), atau sedang cuti dilewati (D72); bila semua langkah terlewati, SDM tetap memutuskan.
+func Plan(flow []store.UserRole, requester uuid.UUID, subdivHead, divHead uuid.NullUUID, onLeave map[uuid.UUID]bool) []planned {
 	out := make([]planned, 0, len(flow)+1)
 	for _, role := range flow {
 		p := planned{role: role}
@@ -144,6 +144,8 @@ func Plan(flow []store.UserRole, requester uuid.UUID, subdivHead, divHead uuid.N
 				p.skipNote = "Kepala unit belum ditetapkan."
 			case p.assigned.UUID == requester:
 				p.skipNote = "Pemohon adalah approver langkah ini."
+			case onLeave[p.assigned.UUID]:
+				p.skipNote = noteOnLeave
 			}
 		}
 		out = append(out, p)
@@ -155,7 +157,7 @@ func Plan(flow []store.UserRole, requester uuid.UUID, subdivHead, divHead uuid.N
 }
 
 // Start membuat snapshot langkah untuk pengajuan baru, di dalam transaksi pemanggil.
-func Start(ctx context.Context, q *store.Queries, kind store.RequestKind, requestID, requester uuid.UUID) error {
+func Start(ctx context.Context, q *store.Queries, kind store.RequestKind, requestID, requester uuid.UUID, now time.Time) error {
 	steps, err := q.ListFlowSteps(ctx, kind)
 	if err != nil {
 		return err
@@ -168,21 +170,28 @@ func Start(ctx context.Context, q *store.Queries, kind store.RequestKind, reques
 	for _, st := range steps {
 		roles = append(roles, st.ApproverRole)
 	}
+	onLeave, err := leaveSet(ctx, q, now, heads.SubdivisionHeadID, heads.DivisionHeadID)
+	if err != nil {
+		return err
+	}
 	first := true
-	for i, p := range Plan(roles, requester, heads.SubdivisionHeadID, heads.DivisionHeadID) {
+	for i, p := range Plan(roles, requester, heads.SubdivisionHeadID, heads.DivisionHeadID, onLeave) {
 		status := store.ApprovalStepStatusWaiting
 		note := pgconv.Text(nil)
+		since, acted := pgtype.Timestamptz{}, pgtype.Timestamptz{}
 		switch {
 		case p.skipNote != "":
 			status = store.ApprovalStepStatusSkipped
 			note = pgconv.Text(&p.skipNote)
+			acted = pgconv.Time(now)
 		case first:
 			status = store.ApprovalStepStatusPending
+			since = pgconv.Time(now)
 			first = false
 		}
 		if _, err := q.InsertApproval(ctx, store.InsertApprovalParams{
 			RequestType: kind, RequestID: requestID, RequesterEmployeeID: requester, StepOrder: int16(i + 1),
-			ApproverRole: p.role, AssignedEmployeeID: p.assigned, Status: status, Note: note,
+			ApproverRole: p.role, AssignedEmployeeID: p.assigned, Status: status, Note: note, PendingSince: since, ActedAt: acted,
 		}); err != nil {
 			return err
 		}
@@ -416,14 +425,12 @@ func (s *Service) decide(ctx context.Context, p auth.Principal, ip *netip.Addr, 
 				return err
 			}
 			final = store.RequestStatusApproved
-			for _, st := range steps {
-				if st.StepOrder > a.StepOrder && st.Status == store.ApprovalStepStatusWaiting {
-					if err := q.ActivateApproval(ctx, st.ID); err != nil {
-						return err
-					}
-					final = store.RequestStatusPending
-					break
-				}
+			activated, err := activateNext(ctx, q, steps, a.StepOrder, now, false)
+			if err != nil {
+				return err
+			}
+			if activated {
+				final = store.RequestStatusPending
 			}
 		} else if err := Close(ctx, q, a.RequestType, a.RequestID); err != nil {
 			return err
@@ -484,6 +491,9 @@ func (s *Service) SetFlow(ctx context.Context, p auth.Principal, ip *netip.Addr,
 			return Flow{}, httpx.Validation(map[string]string{"steps": "Setiap approver hanya boleh muncul sekali."})
 		}
 		roles = append(roles, role)
+	}
+	if !slices.Contains(roles, store.UserRoleKadiv) {
+		return Flow{}, httpx.Validation(map[string]string{"steps": "Semua pengajuan wajib melewati kadiv lebih dulu (D72)."})
 	}
 	err := database.InTx(ctx, s.pool, func(q *store.Queries) error {
 		if err := q.DeleteFlowSteps(ctx, k); err != nil {

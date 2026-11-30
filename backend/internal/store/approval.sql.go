@@ -13,11 +13,16 @@ import (
 )
 
 const activateApproval = `-- name: ActivateApproval :exec
-UPDATE approvals SET status = 'pending' WHERE id = $1 AND status = 'waiting'
+UPDATE approvals SET status = 'pending', pending_since = $1 WHERE id = $2 AND status = 'waiting'
 `
 
-func (q *Queries) ActivateApproval(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, activateApproval, id)
+type ActivateApprovalParams struct {
+	PendingSince pgtype.Timestamptz
+	ID           uuid.UUID
+}
+
+func (q *Queries) ActivateApproval(ctx context.Context, arg ActivateApprovalParams) error {
+	_, err := q.db.Exec(ctx, activateApproval, arg.PendingSince, arg.ID)
 	return err
 }
 
@@ -30,8 +35,40 @@ func (q *Queries) DeleteFlowSteps(ctx context.Context, requestType RequestKind) 
 	return err
 }
 
+const employeesOnLeave = `-- name: EmployeesOnLeave :many
+SELECT DISTINCT employee_id FROM leave_requests
+WHERE status = 'approved' AND employee_id = ANY($1::uuid[])
+  AND $2::date BETWEEN start_date AND end_date
+`
+
+type EmployeesOnLeaveParams struct {
+	EmployeeIds []uuid.UUID
+	OnDate      pgtype.Date
+}
+
+// Pegawai yang sedang cuti atau izin disetujui pada tanggal itu (D72).
+func (q *Queries) EmployeesOnLeave(ctx context.Context, arg EmployeesOnLeaveParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, employeesOnLeave, arg.EmployeeIds, arg.OnDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var employee_id uuid.UUID
+		if err := rows.Scan(&employee_id); err != nil {
+			return nil, err
+		}
+		items = append(items, employee_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getApprovalDetail = `-- name: GetApprovalDetail :one
-SELECT a.id, a.request_type, a.request_id, a.requester_employee_id, a.step_order, a.approver_role, a.assigned_employee_id, a.status, a.note, a.acted_by, a.acted_at, a.created_at, e.full_name AS requester_name, s.name AS requester_subdivision
+SELECT a.id, a.request_type, a.request_id, a.requester_employee_id, a.step_order, a.approver_role, a.assigned_employee_id, a.status, a.note, a.acted_by, a.acted_at, a.created_at, a.pending_since, e.full_name AS requester_name, s.name AS requester_subdivision
 FROM approvals a
 JOIN employees e ON e.id = a.requester_employee_id
 JOIN subdivisions s ON s.id = e.subdivision_id
@@ -51,6 +88,7 @@ type GetApprovalDetailRow struct {
 	ActedBy              uuid.NullUUID
 	ActedAt              pgtype.Timestamptz
 	CreatedAt            pgtype.Timestamptz
+	PendingSince         pgtype.Timestamptz
 	RequesterName        string
 	RequesterSubdivision string
 }
@@ -71,6 +109,7 @@ func (q *Queries) GetApprovalDetail(ctx context.Context, id uuid.UUID) (GetAppro
 		&i.ActedBy,
 		&i.ActedAt,
 		&i.CreatedAt,
+		&i.PendingSince,
 		&i.RequesterName,
 		&i.RequesterSubdivision,
 	)
@@ -102,9 +141,9 @@ func (q *Queries) GetRequesterHeads(ctx context.Context, id uuid.UUID) (GetReque
 }
 
 const insertApproval = `-- name: InsertApproval :one
-INSERT INTO approvals (request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note, acted_by, acted_at, created_at
+INSERT INTO approvals (request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note, pending_since, acted_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note, acted_by, acted_at, created_at, pending_since
 `
 
 type InsertApprovalParams struct {
@@ -116,6 +155,8 @@ type InsertApprovalParams struct {
 	AssignedEmployeeID  uuid.NullUUID
 	Status              ApprovalStepStatus
 	Note                pgtype.Text
+	PendingSince        pgtype.Timestamptz
+	ActedAt             pgtype.Timestamptz
 }
 
 func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) (Approval, error) {
@@ -128,6 +169,8 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 		arg.AssignedEmployeeID,
 		arg.Status,
 		arg.Note,
+		arg.PendingSince,
+		arg.ActedAt,
 	)
 	var i Approval
 	err := row.Scan(
@@ -143,6 +186,7 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 		&i.ActedBy,
 		&i.ActedAt,
 		&i.CreatedAt,
+		&i.PendingSince,
 	)
 	return i, err
 }
@@ -163,7 +207,7 @@ func (q *Queries) InsertFlowStep(ctx context.Context, arg InsertFlowStepParams) 
 }
 
 const listApprovalsForRequest = `-- name: ListApprovalsForRequest :many
-SELECT a.id, a.request_type, a.request_id, a.requester_employee_id, a.step_order, a.approver_role, a.assigned_employee_id, a.status, a.note, a.acted_by, a.acted_at, a.created_at, e.full_name AS approver_name
+SELECT a.id, a.request_type, a.request_id, a.requester_employee_id, a.step_order, a.approver_role, a.assigned_employee_id, a.status, a.note, a.acted_by, a.acted_at, a.created_at, a.pending_since, e.full_name AS approver_name
 FROM approvals a
 LEFT JOIN employees e ON e.id = a.assigned_employee_id
 WHERE a.request_type = $1 AND a.request_id = $2
@@ -188,6 +232,7 @@ type ListApprovalsForRequestRow struct {
 	ActedBy             uuid.NullUUID
 	ActedAt             pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
+	PendingSince        pgtype.Timestamptz
 	ApproverName        pgtype.Text
 }
 
@@ -213,6 +258,7 @@ func (q *Queries) ListApprovalsForRequest(ctx context.Context, arg ListApprovals
 			&i.ActedBy,
 			&i.ActedAt,
 			&i.CreatedAt,
+			&i.PendingSince,
 			&i.ApproverName,
 		); err != nil {
 			return nil, err
@@ -226,7 +272,7 @@ func (q *Queries) ListApprovalsForRequest(ctx context.Context, arg ListApprovals
 }
 
 const listApprovalsForRequests = `-- name: ListApprovalsForRequests :many
-SELECT a.id, a.request_type, a.request_id, a.requester_employee_id, a.step_order, a.approver_role, a.assigned_employee_id, a.status, a.note, a.acted_by, a.acted_at, a.created_at, e.full_name AS approver_name
+SELECT a.id, a.request_type, a.request_id, a.requester_employee_id, a.step_order, a.approver_role, a.assigned_employee_id, a.status, a.note, a.acted_by, a.acted_at, a.created_at, a.pending_since, e.full_name AS approver_name
 FROM approvals a
 LEFT JOIN employees e ON e.id = a.assigned_employee_id
 WHERE a.request_type = $1 AND a.request_id = ANY($2::uuid[])
@@ -251,6 +297,7 @@ type ListApprovalsForRequestsRow struct {
 	ActedBy             uuid.NullUUID
 	ActedAt             pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
+	PendingSince        pgtype.Timestamptz
 	ApproverName        pgtype.Text
 }
 
@@ -276,6 +323,7 @@ func (q *Queries) ListApprovalsForRequests(ctx context.Context, arg ListApproval
 			&i.ActedBy,
 			&i.ActedAt,
 			&i.CreatedAt,
+			&i.PendingSince,
 			&i.ApproverName,
 		); err != nil {
 			return nil, err
@@ -313,7 +361,7 @@ func (q *Queries) ListFlowSteps(ctx context.Context, requestType RequestKind) ([
 }
 
 const listPendingApprovals = `-- name: ListPendingApprovals :many
-SELECT a.id, a.request_type, a.request_id, a.requester_employee_id, a.step_order, a.approver_role, a.assigned_employee_id, a.status, a.note, a.acted_by, a.acted_at, a.created_at, e.full_name AS requester_name, s.name AS requester_subdivision
+SELECT a.id, a.request_type, a.request_id, a.requester_employee_id, a.step_order, a.approver_role, a.assigned_employee_id, a.status, a.note, a.acted_by, a.acted_at, a.created_at, a.pending_since, e.full_name AS requester_name, s.name AS requester_subdivision
 FROM approvals a
 JOIN employees e ON e.id = a.requester_employee_id
 JOIN subdivisions s ON s.id = e.subdivision_id
@@ -341,6 +389,7 @@ type ListPendingApprovalsRow struct {
 	ActedBy              uuid.NullUUID
 	ActedAt              pgtype.Timestamptz
 	CreatedAt            pgtype.Timestamptz
+	PendingSince         pgtype.Timestamptz
 	RequesterName        string
 	RequesterSubdivision string
 }
@@ -369,6 +418,7 @@ func (q *Queries) ListPendingApprovals(ctx context.Context, arg ListPendingAppro
 			&i.ActedBy,
 			&i.ActedAt,
 			&i.CreatedAt,
+			&i.PendingSince,
 			&i.RequesterName,
 			&i.RequesterSubdivision,
 		); err != nil {
@@ -382,8 +432,54 @@ func (q *Queries) ListPendingApprovals(ctx context.Context, arg ListPendingAppro
 	return items, nil
 }
 
+const listPendingHeadApprovals = `-- name: ListPendingHeadApprovals :many
+SELECT id, request_type, request_id, step_order, approver_role, assigned_employee_id, pending_since
+FROM approvals
+WHERE status = 'pending' AND assigned_employee_id IS NOT NULL
+ORDER BY pending_since
+`
+
+type ListPendingHeadApprovalsRow struct {
+	ID                 uuid.UUID
+	RequestType        RequestKind
+	RequestID          uuid.UUID
+	StepOrder          int16
+	ApproverRole       UserRole
+	AssignedEmployeeID uuid.NullUUID
+	PendingSince       pgtype.Timestamptz
+}
+
+// Langkah kepala unit yang sedang menunggu keputusan, untuk job eskalasi (D72).
+func (q *Queries) ListPendingHeadApprovals(ctx context.Context) ([]ListPendingHeadApprovalsRow, error) {
+	rows, err := q.db.Query(ctx, listPendingHeadApprovals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPendingHeadApprovalsRow{}
+	for rows.Next() {
+		var i ListPendingHeadApprovalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestType,
+			&i.RequestID,
+			&i.StepOrder,
+			&i.ApproverRole,
+			&i.AssignedEmployeeID,
+			&i.PendingSince,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockApproval = `-- name: LockApproval :one
-SELECT id, request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note, acted_by, acted_at, created_at FROM approvals WHERE id = $1 FOR UPDATE
+SELECT id, request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note, acted_by, acted_at, created_at, pending_since FROM approvals WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockApproval(ctx context.Context, id uuid.UUID) (Approval, error) {
@@ -402,12 +498,13 @@ func (q *Queries) LockApproval(ctx context.Context, id uuid.UUID) (Approval, err
 		&i.ActedBy,
 		&i.ActedAt,
 		&i.CreatedAt,
+		&i.PendingSince,
 	)
 	return i, err
 }
 
 const lockApprovalsForRequest = `-- name: LockApprovalsForRequest :many
-SELECT id, request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note, acted_by, acted_at, created_at FROM approvals WHERE request_type = $1 AND request_id = $2 ORDER BY step_order FOR UPDATE
+SELECT id, request_type, request_id, requester_employee_id, step_order, approver_role, assigned_employee_id, status, note, acted_by, acted_at, created_at, pending_since FROM approvals WHERE request_type = $1 AND request_id = $2 ORDER BY step_order FOR UPDATE
 `
 
 type LockApprovalsForRequestParams struct {
@@ -437,6 +534,7 @@ func (q *Queries) LockApprovalsForRequest(ctx context.Context, arg LockApprovals
 			&i.ActedBy,
 			&i.ActedAt,
 			&i.CreatedAt,
+			&i.PendingSince,
 		); err != nil {
 			return nil, err
 		}
@@ -468,6 +566,23 @@ func (q *Queries) SetApprovalDecision(ctx context.Context, arg SetApprovalDecisi
 		arg.ActedAt,
 		arg.ID,
 	)
+	return err
+}
+
+const skipApproval = `-- name: SkipApproval :exec
+UPDATE approvals SET status = 'skipped', note = $1, acted_at = $2
+WHERE id = $3 AND status IN ('waiting', 'pending')
+`
+
+type SkipApprovalParams struct {
+	Note    pgtype.Text
+	ActedAt pgtype.Timestamptz
+	ID      uuid.UUID
+}
+
+// Langkah yang dilewati sistem (D72): approver cuti atau tidak merespons. Catatan menjelaskan alasannya.
+func (q *Queries) SkipApproval(ctx context.Context, arg SkipApprovalParams) error {
+	_, err := q.db.Exec(ctx, skipApproval, arg.Note, arg.ActedAt, arg.ID)
 	return err
 }
 

@@ -326,7 +326,7 @@ func (s *Service) Create(ctx context.Context, p auth.Principal, ip *netip.Addr, 
 			return err
 		}
 		id = row.ID
-		if err := approval.Start(ctx, q, store.RequestKindLeave, row.ID, p.EmployeeID); err != nil {
+		if err := approval.Start(ctx, q, store.RequestKindLeave, row.ID, p.EmployeeID, s.now()); err != nil {
 			return err
 		}
 		return audit.Write(ctx, q, audit.Entry{

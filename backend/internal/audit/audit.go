@@ -70,6 +70,7 @@ const (
 	FaceRemotePermissionRevoked    = "face.remote_permission_revoked"
 	ApprovalApproved               = "approval.approved"
 	ApprovalRejected               = "approval.rejected"
+	ApprovalEscalated              = "approval.escalated"
 	LeaveRequested                 = "leave.requested"
 	LeaveCancelled                 = "leave.cancelled"
 	LeaveTypeChanged               = "leave_type.changed"

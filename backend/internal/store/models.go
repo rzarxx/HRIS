@@ -639,6 +639,7 @@ type Approval struct {
 	ActedBy             uuid.NullUUID
 	ActedAt             pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
+	PendingSince        pgtype.Timestamptz
 }
 
 type ApprovalFlowStep struct {

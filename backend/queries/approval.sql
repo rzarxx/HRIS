@@ -89,3 +89,18 @@ FROM approvals
 WHERE status = 'pending' AND assigned_employee_id IS NOT NULL
 ORDER BY pending_since;
 
+
+-- Notifikasi pengajuan (D73). Satu notifikasi per penerima, jenis, dan rujukan; aman diulang.
+-- name: InsertNotifications :exec
+INSERT INTO notifications (employee_id, type, ref_id, title, body)
+SELECT unnest(@employee_ids::uuid[]), @type, @ref_id, @title, @body
+ON CONFLICT (employee_id, type, ref_id) DO NOTHING;
+
+-- SDM aktif yang menerima notifikasi langkah pool SDM.
+-- name: ActiveSDMEmployees :many
+SELECT u.employee_id FROM users u
+JOIN employees e ON e.id = u.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
+WHERE u.role = 'sdm' AND u.is_active;
+
+-- name: GetRequesterName :one
+SELECT full_name FROM employees WHERE id = $1;

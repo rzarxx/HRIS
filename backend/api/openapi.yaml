@@ -400,6 +400,13 @@ paths:
       responses:
         "204": { description: Ditandai }
         "404": { $ref: "#/components/responses/Error" }
+  /v1/notifications/read-all:
+    post:
+      tags: [Slip]
+      summary: Tandai semua notifikasi sudah dibaca
+      description: "Login saja, milik sendiri (D73). Aman diulang."
+      responses:
+        "204": { description: Ditandai }
   /v1/payslips:
     get:
       tags: [Slip]
@@ -4600,8 +4607,14 @@ components:
       required: [id, type, ref_id, title, body, read_at, created_at]
       properties:
         id: { type: string, format: uuid }
-        type: { type: string, enum: [payslip_ready] }
-        ref_id: { type: string, format: uuid, nullable: true, description: "Untuk payslip_ready: ID slip" }
+        type: { type: string, enum: [payslip_ready, approval_pending, request_decided, approval_escalated] }
+        ref_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: >-
+            payslip_ready: ID slip. approval_pending dan approval_escalated: ID langkah persetujuan (D73).
+            request_decided: ID pengajuan.
         title: { type: string }
         body: { type: string }
         read_at: { type: string, format: date-time, nullable: true }

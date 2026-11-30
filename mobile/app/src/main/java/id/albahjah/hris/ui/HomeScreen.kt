@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.albahjah.hris.BuildConfig
+import id.albahjah.hris.data.AppNotification
 import id.albahjah.hris.data.AppVersion
 import id.albahjah.hris.data.AttendanceRecord
 import id.albahjah.hris.data.Me
@@ -81,6 +82,9 @@ fun HomeContent(
     newPayslip: PayslipSummary? = null,
     unreadPayslips: Int = 0,
     onOpenPayslip: (PayslipSummary) -> Unit = {},
+    /** Notifikasi pengajuan yang belum dibaca (D73). */
+    notifications: List<AppNotification> = emptyList(),
+    onNotification: (AppNotification) -> Unit = {},
 ) {
     StatusBarIcons(dark = true)
     val ready = me.deviceStatus == "approved" && !me.mustChangePassword
@@ -140,18 +144,23 @@ fun HomeContent(
 
         TodayCard(me, today, now, onCapture)
 
-        if (newPayslip != null) {
-            // Pengganti notifikasi push: tampil sampai slipnya dibuka (D68).
-            StatusBanner(
-                Tone.Success,
-                FigmaIcons.NavReceipt,
-                "Slip ubar ${periodName(newPayslip.year, newPayslip.month)} sudah terbit",
-                "Lihat rinciannya dan unduh PDF di tab Slip.",
-            ) { BannerAction("Lihat slip", enabled = true) { onOpenPayslip(newPayslip) } }
+        // Slip baru, notifikasi pengajuan, dan banner pengumuman bertumpuk menjadi kartu yang bisa digeser bila
+        // lebih dari satu (D73). Slip dan pengajuan tampil sampai dibuka; banner sampai berakhir.
+        val cards = buildList {
+            if (newPayslip != null) add(StackCard("payslip:${newPayslip.id}") {
+                StatusBanner(
+                    Tone.Success,
+                    FigmaIcons.NavReceipt,
+                    "Slip ubar ${periodName(newPayslip.year, newPayslip.month)} sudah terbit",
+                    "Lihat rinciannya dan unduh PDF di tab Slip.",
+                ) { BannerAction("Lihat slip", enabled = true) { onOpenPayslip(newPayslip) } }
+            })
+            notifications.forEach { n -> add(StackCard("notification:${n.id}") { RequestNotificationCard(n, onClick = { onNotification(n) }) }) }
+            announcements.filter { it.type == "banner" }.forEach { a ->
+                add(StackCard("banner:${a.id}") { AnnouncementBanner(a, onClick = { onAnnouncement(a) }) })
+            }
         }
-
-        // Banner tampil sampai berakhir; yang belum dibaca lebih dulu (urutan dari server).
-        announcements.filter { it.type == "banner" }.take(2).forEach { AnnouncementBanner(it, onClick = { onAnnouncement(it) }) }
+        NotificationStack(cards)
 
         Text("Akses cepat", style = figmaText(16, FontWeight.SemiBold), modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

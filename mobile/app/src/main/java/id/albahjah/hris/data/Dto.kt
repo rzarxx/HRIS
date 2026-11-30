@@ -444,6 +444,19 @@ data class PayslipItem(
     @SerialName("amount") val amount: String,
 )
 
+// schema: Notification
+/** Notifikasi milik sendiri (D68, D73): slip terbit dan pengajuan. */
+@Serializable
+data class AppNotification(
+    @SerialName("id") val id: String,
+    @SerialName("type") val type: String,
+    @SerialName("ref_id") val refId: String? = null,
+    @SerialName("title") val title: String,
+    @SerialName("body") val body: String = "",
+    @SerialName("read_at") val readAt: String? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
 // schema: Payslip
 @Serializable
 data class Payslip(

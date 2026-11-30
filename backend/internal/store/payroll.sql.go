@@ -1170,6 +1170,18 @@ func (q *Queries) LockPayrollPeriod(ctx context.Context, id uuid.UUID) (PayrollP
 	return i, err
 }
 
+const markAllNotificationsRead = `-- name: MarkAllNotificationsRead :execrows
+UPDATE notifications SET read_at = now() WHERE employee_id = $1 AND read_at IS NULL
+`
+
+func (q *Queries) MarkAllNotificationsRead(ctx context.Context, employeeID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, markAllNotificationsRead, employeeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const markNotificationRead = `-- name: MarkNotificationRead :execrows
 UPDATE notifications SET read_at = COALESCE(read_at, now()) WHERE id = $1 AND employee_id = $2
 `

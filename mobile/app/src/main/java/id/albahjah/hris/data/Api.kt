@@ -140,6 +140,12 @@ interface HrisApi {
     @GET("v1/announcements/{id}/attachments/{attachment_id}")
     suspend fun announcementAttachment(@Path("id") id: String, @Path("attachment_id") attachmentId: String): ResponseBody
 
+    @GET("v1/notifications")
+    suspend fun notifications(): DataResponse<List<AppNotification>>
+
+    @POST("v1/notifications/{id}/read")
+    suspend fun readNotification(@Path("id") id: String): retrofit2.Response<Unit>
+
     @GET("v1/payslips")
     suspend fun payslips(): DataResponse<List<PayslipSummary>>
 

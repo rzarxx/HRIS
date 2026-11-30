@@ -279,7 +279,10 @@ func (ns NullLeaveQuotaKind) Value() (driver.Value, error) {
 type NotificationType string
 
 const (
-	NotificationTypePayslipReady NotificationType = "payslip_ready"
+	NotificationTypePayslipReady      NotificationType = "payslip_ready"
+	NotificationTypeApprovalPending   NotificationType = "approval_pending"
+	NotificationTypeRequestDecided    NotificationType = "request_decided"
+	NotificationTypeApprovalEscalated NotificationType = "approval_escalated"
 )
 
 func (e *NotificationType) Scan(src interface{}) error {

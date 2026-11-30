@@ -37,6 +37,27 @@ var commonPasswords = map[string]bool{
 	"admin12345": true, "admin123456": true, "administrator": true, "letmein1234": true, "welcome123": true,
 	"pejuang123": true, "pejuang1234": true, "indonesia123": true, "indonesia1945": true, "bismillah123": true,
 	"sayang12345": true, "rahasia123": true, "katasandi123": true,
+	// Sejak minimal 6 karakter (D70): kata sandi umum yang pendek.
+	"123123": true, "123321": true, "654321": true, "112233": true, "121212": true, "123qwe": true, "1q2w3e": true,
+	"1q2w3e4r": true, "abc123": true, "abcd1234": true, "a1b2c3": true, "qwerty": true, "qwerty123": true,
+	"qwertyu": true, "asdfgh": true, "zxcvbn": true, "password": true, "password1": true, "passw0rd": true,
+	"admin": true, "admin123": true, "admin1234": true, "letmein": true, "welcome": true, "iloveyou": true,
+	"sayang": true, "sayang123": true, "sayangku": true, "rahasia": true, "katasandi": true, "bismillah": true,
+	"bismillah1": true, "alhamdulillah": true, "indonesia": true, "jakarta": true, "pejuang": true,
+	"pejuang1": true, "albahjah": true, "albahjah123": true, "bahjah": true, "cirebon": true,
+}
+
+// trivialPassword menolak kata sandi berupa satu karakter berulang (111111, aaaaaa) atau deret
+// berurutan naik atau turun (123456, 987654, abcdef) yang tidak tercakup daftar.
+func trivialPassword(password string) bool {
+	r := []rune(strings.ToLower(password))
+	same, up, down := true, true, true
+	for i := 1; i < len(r); i++ {
+		same = same && r[i] == r[0]
+		up = up && r[i] == r[i-1]+1
+		down = down && r[i] == r[i-1]-1
+	}
+	return same || up || down
 }
 
 // ValidatePassword mengembalikan pesan untuk pengguna; kosong berarti lolos.
@@ -46,7 +67,7 @@ func ValidatePassword(password, email string) string {
 		return fmt.Sprintf("Kata sandi minimal %d karakter.", minPasswordRunes)
 	case len(password) > maxPasswordBytes:
 		return "Kata sandi melebihi panjang maksimal."
-	case commonPasswords[strings.ToLower(password)]:
+	case commonPasswords[strings.ToLower(password)] || trivialPassword(password):
 		return "Kata sandi ini mudah ditebak. Silakan pilih yang lain."
 	case email != "" && strings.EqualFold(password, email):
 		return "Kata sandi perlu berbeda dari email."

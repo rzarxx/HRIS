@@ -176,6 +176,8 @@ func run() error {
 	approvalSvc := approval.NewService(pool)
 	leaveSvc := leave.NewService(pool, authSvc.ResolveScope)
 	approvalSvc.Register(store.RequestKindLeave, leaveSvc)
+	// Kepala unit yang cuti atau tidak merespons 2 hari kerja dilewati ke SDM (D72).
+	go approvalSvc.RunEscalation(ctx, 15*time.Minute)
 	employeeSvc := employee.NewService(pool, authSvc.ResolveScope).WithEmailChanges(authSvc)
 	announcementSvc := announcement.NewService(pool)
 	if cfg.ClamAVAddress != "" {

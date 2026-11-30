@@ -75,9 +75,6 @@ UPDATE subdivisions SET division_id = $2, code = $3, name = $4, head_employee_id
 -- name: DeleteSubdivision :execrows
 DELETE FROM subdivisions WHERE id = $1;
 
--- name: CountEmployeesInSubdivision :one
-SELECT count(*) FROM employees WHERE subdivision_id = $1 AND deleted_at IS NULL;
-
 -- name: CountEmployeesAnyStateInSubdivision :one
 SELECT count(*) FROM employees WHERE subdivision_id = $1;
 

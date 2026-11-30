@@ -265,7 +265,10 @@ function FlowCard() {
                 <IconButton label={`Turunkan ${APPROVER_ROLE[r]}`} disabled={i === steps.length - 1} onClick={() => move(i, 1)}>
                   <ArrowDown className="size-4" />
                 </IconButton>
-                <IconButton label={`Hapus langkah ${APPROVER_ROLE[r]}`} disabled={steps.length === 1} onClick={() => setSteps((s) => s.filter((x) => x !== r))}>
+                <IconButton
+                  label={r === "kadiv" ? "Kadiv wajib ada di alur" : `Hapus langkah ${APPROVER_ROLE[r]}`}
+                  disabled={steps.length === 1 || r === "kadiv"}
+                  onClick={() => setSteps((s) => s.filter((x) => x !== r))}>
                   <Trash2 className="size-4" />
                 </IconButton>
               </li>
@@ -283,7 +286,9 @@ function FlowCard() {
           )}
 
           <ul className="mt-4 list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-500">
-            <li>Langkah dilewati otomatis bila kepalanya belum ditunjuk atau kepala itu sendiri yang mengajukan.</li>
+            <li>Semua pengajuan wajib melewati kadiv, jadi langkah kadiv tidak bisa dihapus.</li>
+            <li>Langkah kepala unit dilewati otomatis bila kepalanya belum ditunjuk, nonaktif, sedang cuti atau izin, atau ia sendiri yang mengajukan.</li>
+            <li>Kepala unit yang belum memutuskan dalam 2 hari kerja (Senin–Jumat di luar hari libur) dilewati, dan pengajuan langsung ke SDM.</li>
             <li>Bila semua langkah terlewati, pengajuan tetap ditindaklanjuti SDM.</li>
             <li>Perubahan berlaku untuk pengajuan baru; pengajuan yang sedang berjalan memakai alur lamanya.</li>
           </ul>

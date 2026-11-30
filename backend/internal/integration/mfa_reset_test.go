@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rzarxx/HRIS/backend/internal/auth"
@@ -19,7 +20,9 @@ func hasMFA(t *testing.T, userID string) bool {
 
 // D71: super admin mereset A2F akun SDM atau super admin lain; akun sendiri lewat perintah server.
 func TestResetMFA(t *testing.T) {
-	srv := fresh(t, options{})
+	box := &mailbox{}
+	srv := fresh(t, options{mailbox: box})
+	exec(t, `INSERT INTO app_settings (key, value) VALUES ('smtp', '{"host":"smtp.example.test","port":587,"from_email":"hris@albahjah.or.id"}')`)
 	admin, adminAcc := superadminClient(t, srv, "OPS-GDG")
 	sdm := loginSDM(t, srv)
 	var sdmUser string
@@ -47,6 +50,10 @@ func TestResetMFA(t *testing.T) {
 	}
 	sdm.do(http.MethodGet, "/v1/me", nil).wantError(t, http.StatusUnauthorized, "AUTH_TOKEN_INVALID")
 	admin.do(http.MethodDelete, path(sdmUser), nil).wantError(t, http.StatusConflict, "ACCOUNT_CHANGE_NOT_ALLOWED")
+	// Pemilik akun mendapat pemberitahuan keamanan.
+	if notice := box.wait(t, 1)[0]; notice.To != sdmEmail || !strings.Contains(notice.Subject, "keamanan") || !strings.Contains(notice.Body, "A2F") {
+		t.Errorf("pemberitahuan reset A2F: %+v", notice)
+	}
 	if n := countAudit(t, "user.mfa_reset"); n != 1 {
 		t.Errorf("audit user.mfa_reset %d, ingin 1", n)
 	}

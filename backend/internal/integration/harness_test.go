@@ -279,6 +279,7 @@ func fresh(t *testing.T, opt options) *httptest.Server {
 		settingsSvc.SetClock(opt.clock)
 	}
 	approvalSvc.Register(store.RequestKindLeave, leaveSvc)
+	testApproval = approvalSvc
 	srv := httptest.NewServer(server.New(server.Deps{
 		Auth:         auth.NewHandler(authSvc, false, "", limiter),
 		Org:          org.NewHandler(org.NewService(appPool)),
@@ -351,12 +352,6 @@ func (c *client) do(method, path string, body any) response {
 		contentType = "application/json"
 	}
 	return c.send(method, path, reader, contentType)
-}
-
-// upload mengirim multipart: bagian payload berisi JSON dan berkas di field.
-func (c *client) upload(path string, payload any, field string, files ...[]byte) response {
-	c.t.Helper()
-	return c.uploadParts(path, payload, filePart{field, files})
 }
 
 // filePart adalah berkas-berkas untuk satu field multipart.
@@ -479,6 +474,9 @@ func data[T any](t *testing.T, r response) T {
 }
 
 const sdmEmail = devsim.SeedSDMEmail
+
+// testApproval adalah layanan persetujuan server tes terakhir, untuk memanggil job eskalasi (D72).
+var testApproval *approval.Service
 
 func login(t *testing.T, srv *httptest.Server, email, password string) *client {
 	t.Helper()

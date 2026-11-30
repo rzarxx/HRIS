@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -487,6 +486,3 @@ enum class MainTab(val label: String, val icon: ImageVector, val selectedIcon: I
     Payslip("Slip ubar", FigmaIcons.NavReceipt, FigmaIcons.NavReceiptBold),
     Profile("Profil", FigmaIcons.User, FigmaIcons.UserBold),
 }
-
-@Composable
-fun FigmaSpacer(height: Dp) = Spacer(Modifier.height(height))

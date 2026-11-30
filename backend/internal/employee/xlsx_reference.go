@@ -47,10 +47,6 @@ type ImportNewItems struct {
 	Shifts       []string `json:"shifts"`
 }
 
-func (n ImportNewItems) empty() bool {
-	return len(n.Branches)+len(n.Divisions)+len(n.Subdivisions)+len(n.Locations)+len(n.Shifts) == 0
-}
-
 type newLocation struct {
 	key    string
 	params store.CreateOfficeLocationParams

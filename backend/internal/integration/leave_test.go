@@ -246,10 +246,16 @@ func TestApprovalFlowSettings(t *testing.T) {
 			ApproverRole string `json:"approver_role"`
 		} `json:"steps"`
 	}
-	got := data[flow](t, sdm.do(http.MethodPut, "/v1/admin/approval-flows/leave", map[string]any{
+	// Kadiv wajib ada di setiap alur (D72).
+	if f := sdm.do(http.MethodPut, "/v1/admin/approval-flows/leave", map[string]any{
 		"steps": []map[string]any{{"approver_role": "subdiv"}, {"approver_role": "sdm"}},
+	}).want(t, http.StatusBadRequest).fields(); f["steps"] == nil {
+		t.Errorf("alur tanpa kadiv: %v", f)
+	}
+	got := data[flow](t, sdm.do(http.MethodPut, "/v1/admin/approval-flows/leave", map[string]any{
+		"steps": []map[string]any{{"approver_role": "subdiv"}, {"approver_role": "kadiv"}, {"approver_role": "sdm"}},
 	}).want(t, http.StatusOK))
-	if len(got.Steps) != 2 || got.Steps[0].ApproverRole != "subdiv" {
+	if len(got.Steps) != 3 || got.Steps[0].ApproverRole != "subdiv" || got.Steps[1].ApproverRole != "kadiv" {
 		t.Fatalf("alur = %+v", got)
 	}
 }

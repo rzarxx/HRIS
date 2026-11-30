@@ -5724,7 +5724,7 @@ export interface paths {
         };
         /**
          * Ganti alur persetujuan
-         * @description Permission `approval_flow:manage`. 1 sampai 5 langkah, approver `subdiv`, `kadiv`, atau `sdm`, masing-masing sekali. Berlaku untuk pengajuan baru; pengajuan berjalan memakai snapshot langkahnya.
+         * @description Permission `approval_flow:manage`. 1 sampai 5 langkah, approver `subdiv`, `kadiv`, atau `sdm`, masing-masing sekali. Alur wajib memuat `kadiv` (D72). Berlaku untuk pengajuan baru; pengajuan berjalan memakai snapshot langkahnya. Langkah kepala unit yang approvernya sedang cuti atau izin dilewati, dan yang belum diputuskan dalam 2 hari kerja dilewati langsung ke SDM (catatan alasan ada di `note` langkah yang `skipped`).
          */
         put: {
             parameters: {

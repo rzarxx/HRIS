@@ -155,17 +155,6 @@ func (q *Queries) DeleteEmployeeShifts(ctx context.Context, employeeID uuid.UUID
 	return err
 }
 
-const getEmployeeBaseSalary = `-- name: GetEmployeeBaseSalary :one
-SELECT base_salary FROM employees WHERE id = $1
-`
-
-func (q *Queries) GetEmployeeBaseSalary(ctx context.Context, id uuid.UUID) (decimal.Decimal, error) {
-	row := q.db.QueryRow(ctx, getEmployeeBaseSalary, id)
-	var base_salary decimal.Decimal
-	err := row.Scan(&base_salary)
-	return base_salary, err
-}
-
 const getEmployeePhoto = `-- name: GetEmployeePhoto :one
 SELECT photo_key FROM employees WHERE id = $1 AND deleted_at IS NULL
 `

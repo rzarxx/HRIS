@@ -79,9 +79,6 @@ WHERE deleted_at IS NULL AND upper(nip) = ANY(@nips::text[]);
 -- name: NextNipSequence :one
 SELECT COALESCE(MAX(NULLIF(regexp_replace(right(nip, 4), '\D', '', 'g'), '')::int), 0)::int + 1 AS next_seq FROM employees;
 
--- name: GetEmployeeBaseSalary :one
-SELECT base_salary FROM employees WHERE id = $1;
-
 -- Data anak hanya untuk SDM, super admin, dan Pejuang sendiri (D53).
 -- name: ListEmployeeChildren :many
 SELECT * FROM employee_children WHERE employee_id = $1 ORDER BY child_order;

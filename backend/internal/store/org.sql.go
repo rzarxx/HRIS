@@ -46,17 +46,6 @@ func (q *Queries) CountEmployeesAnyStateInSubdivision(ctx context.Context, subdi
 	return count, err
 }
 
-const countEmployeesInSubdivision = `-- name: CountEmployeesInSubdivision :one
-SELECT count(*) FROM employees WHERE subdivision_id = $1 AND deleted_at IS NULL
-`
-
-func (q *Queries) CountEmployeesInSubdivision(ctx context.Context, subdivisionID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countEmployeesInSubdivision, subdivisionID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countSubdivisionsInDivision = `-- name: CountSubdivisionsInDivision :one
 SELECT count(*) FROM subdivisions WHERE division_id = $1
 `

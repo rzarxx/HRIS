@@ -150,13 +150,6 @@ SET password_hash = @password_hash, must_change_password = true, password_change
     initial_password_expires_at = @initial_password_expires_at, failed_login_count = 0, locked_until = NULL
 WHERE id = @id;
 
--- name: GetEmployeeAccount :one
-SELECT u.id AS user_id, u.role, u.is_active, u.locked_until,
-       (m.enabled_at IS NOT NULL)::boolean AS mfa_enabled
-FROM users u
-LEFT JOIN user_mfa m ON m.user_id = u.id
-WHERE u.employee_id = $1;
-
 -- name: ListEmployeeAccounts :many
 SELECT u.employee_id, u.id AS user_id, u.role, u.is_active, u.locked_until, u.mfa_required,
        (m.enabled_at IS NOT NULL)::boolean AS mfa_enabled

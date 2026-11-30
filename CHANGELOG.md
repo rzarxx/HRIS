@@ -160,6 +160,10 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
 
 ### Diubah
 - **Kata sandi minimal 6 karakter (D70)**, sebelumnya 10. Kata sandi umum tetap ditolak.
+- Kata sandi pendek yang mudah ditebak (`123456`, `password`, `bismillah`, satu karakter berulang, atau deret
+  berurutan seperti `abcdef`) kini ikut ditolak.
+- Reset A2F oleh super admin mengirim email pemberitahuan keamanan ke pemilik akun bila SMTP aktif.
+- Kode yang tidak lagi dipakai dibersihkan: 3 fungsi Go, 3 query SQL, 1 fungsi web, dan 2 komponen aplikasi.
 - Peringatan kesiapan periode ubar kini menyebut presensi yang belum absen pulang akan ditutup otomatis paling lambat
   esok pagi; tautan Review Presensi hanya untuk presensi yang menunggu review.
 - **Lama telat lebih mudah dibaca (D62).** Telat 60 menit atau lebih ditampilkan "1 jam 15 menit" di monitor

@@ -7,6 +7,16 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
 ## Belum dirilis
 
 ### Ditambahkan
+- **Pusat notifikasi pengajuan (D73).**
+  - Kadiv dan SDM diberi tahu saat ada pengajuan yang menunggu keputusan mereka; pemohon diberi tahu saat
+    pengajuannya disetujui, ditolak, atau dilanjutkan ke SDM.
+  - Web: lonceng di header menampilkan jumlah belum dibaca dan daftar notifikasi, dengan **Tandai semua dibaca**.
+  - Aplikasi: slip baru, notifikasi pengajuan, dan banner pengumuman di Beranda kini bertumpuk menjadi kartu yang
+    bisa digeser bila lebih dari satu.
+  - Endpoint baru `POST /v1/notifications/read-all`.
+- **PDF dan gambar di aplikasi bisa diperbesar.** Slip ubar dan lampiran pengumuman yang dibuka layar penuh
+  kini bisa dicubit dua jari (sampai 5 kali), diketuk dua kali untuk perbesar atau kembali, dan digeser saat
+  diperbesar. Halaman yang diperbesar dirender ulang lebih tajam agar angka tetap jelas.
 - **Pengajuan tidak lagi tertahan di kadiv (D72).**
   - Semua pengajuan wajib melewati kadiv; langkah kadiv tidak bisa dihapus dari Pengaturan Pengajuan.
   - Kadiv yang sedang cuti atau izin langsung dilewati ke langkah berikutnya.
@@ -159,6 +169,11 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   Endpoint `GET /v1/admin/employees/import-template` dan `POST /v1/admin/employees/import`, audit `employee.imported`.
 
 ### Diubah
+- **Tampilan web admin lebih berdimensi dan responsif.**
+  - Latar mint lembut, kartu berbayangan dengan sudut lebih bulat, tombol utama bergradasi, dan menu aktif yang
+    lebih jelas, mengikuti arah desain `docs/DESIGN.md`.
+  - Di HP, tabel berubah menjadi kartu bertumpuk berlabel tanpa geser ke samping, dan formulir modal muncul
+    sebagai lembar dari bawah. Header dan sidebar memakai efek kaca.
 - **Kata sandi minimal 6 karakter (D70)**, sebelumnya 10. Kata sandi umum tetap ditolak.
 - Kata sandi pendek yang mudah ditebak (`123456`, `password`, `bismillah`, satu karakter berulang, atau deret
   berurutan seperti `abcdef`) kini ikut ditolak.

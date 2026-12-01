@@ -10,12 +10,14 @@ import { useAnnouncements, useDashboardSummary, useMe, useOrgChart } from "@/lib
 
 function Stat({ label, value, sub, icon: Icon }: { label: string; value: string; sub?: string; icon: typeof Users }) {
   return (
-    <div className="rounded-[var(--radius-card)] border border-slate-200 bg-white p-4">
+    <div className="surface group p-4 transition-shadow duration-200 hover:shadow-[var(--shadow-card-hover)] sm:p-5">
       <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 text-sm text-slate-500">{label}</p>
-        <Icon className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden />
+        <p className="min-w-0 text-sm font-medium text-slate-500">{label}</p>
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-50 to-primary-100 text-primary-700 ring-1 ring-primary-600/10">
+          <Icon className="size-4" aria-hidden />
+        </span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">{value}</p>
+      <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-3xl">{value}</p>
       {sub && <p className="mt-0.5 text-xs text-slate-500">{sub}</p>}
     </div>
   );

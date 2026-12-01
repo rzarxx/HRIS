@@ -60,6 +60,10 @@ import kotlin.math.max
 private const val RENDER_WIDTH = 1080
 private const val IMAGE_MAX_SIDE = 2048
 
+/** Halaman yang diperbesar dirender ulang dua kali lebih tajam, dibatasi agar memori HP murah cukup. */
+private const val ZOOM_RENDER_FACTOR = 2f
+private const val ZOOM_RENDER_MAX_SIDE = 3072
+
 fun attachmentSizeLabel(bytes: Int): String =
     if (bytes >= 1024 * 1024) "%.1f MB".format(java.util.Locale.ROOT, bytes / 1024f / 1024f) else "${max(1, bytes / 1024)} KB"
 
@@ -123,10 +127,12 @@ private class PdfDocument private constructor(private val file: File, private va
     }
     val pageCount: Int = renderer.pageCount
 
-    fun render(index: Int): ImageBitmap = synchronized(renderer) {
+    /** factor > 1 merender lebih tajam untuk halaman yang sedang diperbesar. */
+    fun render(index: Int, factor: Float = 1f): ImageBitmap = synchronized(renderer) {
         renderer.openPage(index).use { page ->
             // Bound both axes, including unusually tall or wide PDF pages.
-            val scale = minOf(RENDER_WIDTH.toFloat() / page.width, IMAGE_MAX_SIDE.toFloat() / page.height)
+            val maxSide = if (factor > 1f) ZOOM_RENDER_MAX_SIDE else IMAGE_MAX_SIDE
+            val scale = minOf(RENDER_WIDTH * factor / page.width, maxSide.toFloat() / page.height, maxSide.toFloat() / page.width)
             val width = (page.width * scale).toInt().coerceAtLeast(1)
             val height = (page.height * scale).toInt().coerceAtLeast(1)
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -177,7 +183,7 @@ fun AttachmentViewerScreen(repository: Repository, announcementId: String, attac
 @Composable
 fun AttachmentImage(bitmap: ImageBitmap, name: String, inline: Boolean) {
     val modifier = if (inline) Modifier.fillMaxWidth().heightIn(max = 600.dp).aspectRatio(bitmap.width.toFloat() / bitmap.height)
-        else Modifier.fillMaxSize().padding(12.dp)
+        else Modifier.fillMaxSize().padding(12.dp).zoomable(rememberZoomState(bitmap))
     Image(bitmap, contentDescription = name, contentScale = ContentScale.Fit, modifier = modifier)
 }
 
@@ -235,7 +241,17 @@ private fun AttachmentContent(key: String, contentType: String, name: String, lo
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { Result.failure(e) }
                     }
-                    val bitmap = page?.getOrNull()
+                    // Layar penuh bisa diperbesar; halaman yang diperbesar dirender ulang lebih tajam lalu dilepas
+                    // saat kembali ke ukuran normal.
+                    val zoom = rememberZoomState(shown to index)
+                    val sharp = !inline && zoom.scale > 1.5f
+                    val hiRes by produceState<ImageBitmap?>(null, shown, index, sharp) {
+                        value = if (!sharp) null else try {
+                            withContext(Dispatchers.IO) { shown.doc.render(index, ZOOM_RENDER_FACTOR) }
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { null }
+                    }
+                    val bitmap = hiRes ?: page?.getOrNull()
                     Box(
                         Modifier.fillMaxWidth().heightIn(max = 1400.dp).aspectRatio(bitmap?.let { it.width.toFloat() / it.height } ?: 0.707f).clip(RoundedCornerShape(8.dp)).background(androidx.compose.ui.graphics.Color.White),
                         contentAlignment = Alignment.Center,
@@ -245,10 +261,18 @@ private fun AttachmentContent(key: String, contentType: String, name: String, lo
                         } else if (bitmap == null) {
                             CircularProgressIndicator(color = Hc.Brand, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
                         } else {
-                            Image(bitmap, contentDescription = "Halaman ${index + 1}", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                            Image(
+                                bitmap,
+                                contentDescription = "Halaman ${index + 1}",
+                                contentScale = ContentScale.Fit,
+                                modifier = if (inline) Modifier.fillMaxSize() else Modifier.fillMaxSize().zoomable(zoom),
+                            )
                         }
                     }
-                    Text("Halaman ${index + 1} dari ${shown.doc.pageCount}", style = figmaText(11, color = Hc.InkSoft))
+                    Text(
+                        "Halaman ${index + 1} dari ${shown.doc.pageCount}" + if (inline) "" else " · cubit atau ketuk dua kali untuk memperbesar",
+                        style = figmaText(11, color = Hc.InkSoft),
+                    )
                 }
             }
         }

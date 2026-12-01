@@ -881,6 +881,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tandai semua notifikasi sudah dibaca
+         * @description Login saja, milik sendiri (D73). Aman diulang.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ditandai */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/payslips": {
         parameters: {
             query?: never;
@@ -7885,10 +7922,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            type: "payslip_ready";
+            type: "payslip_ready" | "approval_pending" | "request_decided" | "approval_escalated";
             /**
              * Format: uuid
-             * @description Untuk payslip_ready: ID slip
+             * @description payslip_ready: ID slip. approval_pending dan approval_escalated: ID langkah persetujuan (D73). request_decided: ID pengajuan.
              */
             ref_id: string | null;
             title: string;

@@ -17,6 +17,7 @@ import type {
   AttendanceMonitorItem,
   AttendanceReportRow,
   AttendanceReviewItem,
+  AppNotification,
   AutoClockOutItem,
   CurrentUser,
   DashboardSummary,
@@ -120,6 +121,15 @@ export const useAutoClockOuts = (f: { page: number; per_page: number }) =>
     queryKey: ["attendance-auto-clock-outs", f],
     queryFn: () => api.get<Paginated<AutoClockOutItem>>("/admin/attendance/auto-clock-outs", { ...f }),
     placeholderData: keepPreviousData,
+  });
+
+// Notifikasi milik sendiri (D73), diperbarui setiap menit dan saat tab kembali aktif.
+export const useNotifications = () =>
+  useQuery({
+    queryKey: ["notifications"],
+    queryFn: () => api.get<{ data: AppNotification[]; meta: { unread: number } }>("/notifications"),
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
   });
 
 export const useAttendanceAttempts = (f: { date: string; outcome: string; page: number; per_page: number }) =>

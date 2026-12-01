@@ -195,3 +195,6 @@ UPDATE notifications SET read_at = COALESCE(read_at, now()) WHERE id = $1 AND em
 -- name: MarkPayslipNotificationRead :exec
 UPDATE notifications SET read_at = now()
 WHERE employee_id = $1 AND type = 'payslip_ready' AND ref_id = $2 AND read_at IS NULL;
+
+-- name: MarkAllNotificationsRead :execrows
+UPDATE notifications SET read_at = now() WHERE employee_id = $1 AND read_at IS NULL;

@@ -66,7 +66,7 @@ export function ApprovalInbox() {
 function ApprovalCard({ item, onDecide }: { item: ApprovalItem; onDecide: (action: Decision["action"]) => void }) {
   const s = item.summary;
   return (
-    <article className="flex h-full flex-col rounded-[var(--radius-card)] border border-slate-200 bg-white transition-shadow hover:shadow-md">
+    <article className="flex h-full flex-col surface transition-shadow hover:shadow-[var(--shadow-card-hover)]">
       <header className="flex items-start gap-3 px-4 pt-4">
         <Avatar name={item.requester.full_name} />
         <div className="min-w-0 flex-1">

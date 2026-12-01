@@ -1,8 +1,8 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 
 const control =
-  "block rounded-md border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 disabled:bg-slate-50";
-const ok = "border-slate-300 focus:border-primary-600 focus:ring-primary-100";
+  "block rounded-lg border bg-white px-3 text-sm text-slate-900 shadow-[inset_0_1px_2px_rgb(15_23_42/0.04)] transition-colors placeholder:text-slate-400 focus:outline-none focus:ring-4 disabled:bg-slate-50";
+const ok = "border-slate-200 hover:border-slate-300 focus:border-primary-600 focus:ring-primary-100";
 const bad = "border-red-400 focus:border-red-500 focus:ring-red-100";
 // Lebar penuh kecuali className menentukan lebar sendiri (mis. w-auto pada filter)
 const width = (cls: string) => (/(^|\s)w-/.test(cls) ? "" : "w-full");
@@ -47,7 +47,7 @@ export function Input({ invalid, className = "", ...props }: InputHTMLAttributes
     <input
       aria-invalid={invalid || undefined}
       aria-describedby={invalid && props.id ? `${props.id}-error` : undefined}
-      className={`${control} ${width(className)} h-9 ${invalid ? bad : ok} ${className}`}
+      className={`${control} ${width(className)} h-10 ${invalid ? bad : ok} ${className}`}
       {...props}
     />
   );
@@ -58,7 +58,7 @@ export function Select({ invalid, className = "", ...props }: SelectHTMLAttribut
     <select
       aria-invalid={invalid || undefined}
       aria-describedby={invalid && props.id ? `${props.id}-error` : undefined}
-      className={`${control} ${width(className)} h-9 pr-8 ${invalid ? bad : ok} ${className}`}
+      className={`${control} ${width(className)} h-10 pr-8 ${invalid ? bad : ok} ${className}`}
       {...props}
     />
   );

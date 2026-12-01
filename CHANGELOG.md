@@ -169,6 +169,11 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   Endpoint `GET /v1/admin/employees/import-template` dan `POST /v1/admin/employees/import`, audit `employee.imported`.
 
 ### Diubah
+- **Tampilan web admin lebih berdimensi dan responsif.**
+  - Latar mint lembut, kartu berbayangan dengan sudut lebih bulat, tombol utama bergradasi, dan menu aktif yang
+    lebih jelas, mengikuti arah desain `docs/DESIGN.md`.
+  - Di HP, tabel berubah menjadi kartu bertumpuk berlabel tanpa geser ke samping, dan formulir modal muncul
+    sebagai lembar dari bawah. Header dan sidebar memakai efek kaca.
 - **Kata sandi minimal 6 karakter (D70)**, sebelumnya 10. Kata sandi umum tetap ditolak.
 - Kata sandi pendek yang mudah ditebak (`123456`, `password`, `bismillah`, satu karakter berulang, atau deret
   berurutan seperti `abcdef`) kini ikut ditolak.

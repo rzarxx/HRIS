@@ -264,7 +264,7 @@ export function LeaveList() {
 
 function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
-    <div className="rounded-[var(--radius-card)] border border-slate-200 bg-white px-4 py-3">
+    <div className="surface px-4 py-3">
       <p className="text-xs font-medium text-slate-500">{label}</p>
       <p className={`mt-0.5 text-2xl font-semibold tabular-nums ${tone}`}>{number(value)}</p>
     </div>

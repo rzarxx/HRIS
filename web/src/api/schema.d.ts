@@ -7285,6 +7285,8 @@ export interface components {
             worked_minutes: number;
             /** @description Hari dengan presensi masuk tanpa presensi pulang yang batasnya (cutoff 04.00 esok hari, atau akhir shift malam + 4 jam) sudah lewat. Alpha hasil Review Presensi tidak dihitung. */
             missed_clock_out: number;
+            /** @description Hari dengan jam pulang yang diisi sistem karena lupa presensi pulang (D69, D74) */
+            auto_clock_out: number;
         };
         AttendanceReportLeaveType: {
             /** Format: uuid */
@@ -7555,6 +7557,8 @@ export interface components {
             clock_in_at: string | null;
             /** Format: date-time */
             clock_out_at: string | null;
+            /** @description Jam pulang diisi sistem karena lupa presensi pulang (D69, D74) */
+            auto_clock_out: boolean;
             late_minutes: number;
             /** @enum {string|null} */
             work_mode: "onsite" | "wfa" | "field" | null;

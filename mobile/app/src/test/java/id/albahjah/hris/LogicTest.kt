@@ -364,6 +364,10 @@ class UiLogicTest {
         assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_IN, id.albahjah.hris.ui.clockAction(me, null).purpose)
         assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_OUT, id.albahjah.hris.ui.clockAction(me, inOnly).purpose)
         assertEquals(null, id.albahjah.hris.ui.clockAction(me, inOnly.copy(clockOutAt = "2026-11-09T10:00:00Z")).purpose)
+        // Pulang otomatis: masih bisa presensi pulang asli (lembur), dengan keterangan jam otomatisnya (D74).
+        val auto = id.albahjah.hris.ui.clockAction(me, inOnly.copy(clockOutAt = "2026-11-09T10:00:00Z", autoClockOut = true))
+        assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_OUT, auto.purpose)
+        assertTrue(auto.note!!.startsWith("Pulang otomatis tercatat 17"))
         assertEquals(id.albahjah.hris.data.PURPOSE_FACE_ENROLL, id.albahjah.hris.ui.clockAction(me.copy(faceEnrolled = false), null).purpose)
         assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(deviceStatus = "pending"), null).purpose)
         assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(mustChangePassword = true), null).purpose)

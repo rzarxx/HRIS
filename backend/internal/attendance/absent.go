@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -55,15 +56,38 @@ func MarkAbsent(ctx context.Context, pool *pgxpool.Pool, now time.Time, days int
 
 // AutoClockOut menutup presensi masuk tanpa pulang yang batasnya sudah lewat dengan jam akhir shift (D69).
 // Dijalankan job harian bersama mark_absent; aman diulang. Mengembalikan jumlah presensi yang ditutup.
+// AutoClockOutGrace adalah jeda setelah akhir shift sebelum presensi tanpa pulang ditutup otomatis (D74).
+// Jam pulang yang dicatat tetap akhir shift, jadi menit kerja dan ubar tidak bertambah.
+const AutoClockOutGrace = 3 * time.Hour
+
 func AutoClockOut(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int64, error) {
 	if pool == nil {
 		return 0, errors.New("database wajib diisi")
 	}
 	w := now.In(pgconv.WIB)
 	wall := pgtype.Timestamp{Time: time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), 0, time.UTC), Valid: true}
-	n, err := store.New(pool).AutoClockOut(ctx, wall)
+	n, err := store.New(pool).AutoClockOut(ctx, store.AutoClockOutParams{NowWib: wall, GraceMinutes: int32(AutoClockOutGrace / time.Minute)})
 	if err != nil {
 		return 0, fmt.Errorf("pulang otomatis: %w", err)
 	}
 	return n, nil
+}
+
+// RunAutoClockOut menutup presensi tanpa pulang setiap interval sampai ctx selesai, agar penutupan terjadi
+// sekitar 3 jam setelah akhir shift, bukan menunggu job harian esok pagi (D74).
+func RunAutoClockOut(ctx context.Context, pool *pgxpool.Pool, interval time.Duration) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		if n, err := AutoClockOut(ctx, pool, time.Now()); err != nil {
+			slog.Error("pulang otomatis gagal", "error", err.Error())
+		} else if n > 0 {
+			slog.Info("pulang otomatis", "presensi", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }

@@ -72,6 +72,7 @@ type AttendanceRow struct {
 	LateMinutes    int64           `json:"late_minutes"`
 	WorkedMinutes  int64           `json:"worked_minutes"`
 	MissedClockOut int64           `json:"missed_clock_out"`
+	AutoClockOut   int64           `json:"auto_clock_out"` // presensi dengan jam pulang otomatis (D74)
 }
 
 // Period adalah bulan laporan.
@@ -171,7 +172,7 @@ func attendanceRow(r store.AttendanceReportRow, types []store.AttendanceReportLe
 		Division: r.Division, Subdivision: r.Subdivision,
 		WorkDays: r.WorkDays,
 		Present:  r.Present, Late: r.Late, Leave: r.Leave, Absent: r.Absent, Review: r.Review,
-		LateMinutes: r.LateMinutes, WorkedMinutes: r.WorkedMinutes, MissedClockOut: r.MissedClockOut,
+		LateMinutes: r.LateMinutes, WorkedMinutes: r.WorkedMinutes, MissedClockOut: r.MissedClockOut, AutoClockOut: r.AutoClockOut,
 		LeaveByType: make([]LeaveTypeDays, 0, len(types)),
 	}
 	matched := int64(0)

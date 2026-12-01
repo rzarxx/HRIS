@@ -179,6 +179,7 @@ const (
 	styleFpTimeNormal  = 9  // no fill, black Calibri 10pt, center, numFmt 20 (h:mm), thin border
 	styleFpTimeLate    = 10 // #FFC7CE fill, black Calibri 10pt, center, numFmt 20 (h:mm), thin border
 	styleFpTextCell    = 11 // no fill, black Calibri 10pt, center, thin border
+	styleFpTimeAuto    = 41 // #FFE699 fill, black Calibri 10pt, center, numFmt 20 (h:mm), thin border: pulang otomatis (D74)
 
 	styleManHdrBlue9   = 12 // #0D47A1 fill, bold white Arial 9pt, center, wrap, thin border
 	styleManHdrBlue14  = 13 // #0D47A1 fill, bold white Arial 14pt, center, thin border
@@ -488,7 +489,11 @@ func buildSheet1Fingerprint(
 
 				// Pulang cell
 				if hasRec && rec.ClockOutAt.Valid {
-					writeNumCell(&b, cellRef(colP, rowNum), styleFpTimeNormal, excelTimeFraction(rec.ClockOutAt.Time))
+					st := styleFpTimeNormal
+					if rec.AutoClockOut {
+						st = styleFpTimeAuto
+					}
+					writeNumCell(&b, cellRef(colP, rowNum), st, excelTimeFraction(rec.ClockOutAt.Time))
 				} else if hasRec && rec.ClockInAt.Valid && rec.Status != store.AttStatusAbsent && rec.Status != store.AttStatusLeave {
 					writeSharedStrCell(&b, cellRef(colP, rowNum), styleFpTextCell, dashIdx)
 				} else {
@@ -505,6 +510,11 @@ func buildSheet1Fingerprint(
 			merges = append(merges, fmt.Sprintf("B%d:B%d", divStartRow, divEndRow))
 		}
 	}
+
+	// Keterangan warna jam pulang otomatis (D74), satu baris kosong di bawah data.
+	fmt.Fprintf(&b, `<row r="%d">`, rowNum+1)
+	writeSharedStrCell(&b, cellRef(0, rowNum+1), 0, ss.add("Keterangan: jam pulang berlatar kuning = pulang otomatis karena lupa presensi pulang (jam akhir shift)."))
+	b.WriteString(`</row>`)
 
 	b.WriteString(`</sheetData>`)
 
@@ -1040,7 +1050,7 @@ const stylesXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <font><b/><sz val="12"/><color rgb="FF000000"/><name val="Calibri"/></font>
     <font><sz val="9"/><color rgb="FF000000"/><name val="Arial"/></font>
   </fonts>
-  <fills count="20">
+  <fills count="21">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FF1B5E20"/><bgColor indexed="64"/></patternFill></fill>
@@ -1061,6 +1071,7 @@ const stylesXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <fill><patternFill patternType="solid"><fgColor rgb="FF92D050"/><bgColor indexed="64"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FF0070C0"/><bgColor indexed="64"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFE3F2FD"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFE699"/><bgColor indexed="64"/></patternFill></fill>
   </fills>
   <borders count="2">
     <border><left/><right/><top/><bottom/><diagonal/></border>
@@ -1075,7 +1086,7 @@ const stylesXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="41">
+  <cellXfs count="42">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
@@ -1117,6 +1128,7 @@ const stylesXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <xf numFmtId="0" fontId="9" fillId="12" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="0" fontId="9" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="9" fontId="9" fillId="19" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="20" fontId="0" fillId="20" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
   </cellXfs>
   <dxfs count="13">
     <dxf><font/><fill><patternFill patternType="solid"><fgColor rgb="FFED7D31"/><bgColor rgb="FFED7D31"/></patternFill></fill><border/></dxf>

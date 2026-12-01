@@ -737,7 +737,12 @@ func (s *Service) ClockOut(ctx context.Context, p auth.Principal, ip *netip.Addr
 
 	open, err := s.q.GetOpenAttendance(ctx, p.EmployeeID)
 	if pgconv.IsNoRows(err) {
-		return ClockOutResult{}, notClockedIn()
+		// Sudah ditutup otomatis 3 jam setelah shift tetapi masih di hari kerja yang sama: presensi pulang
+		// asli (lembur) menggantikan jam pulang otomatis (D74).
+		open, err = s.q.GetAutoClosedAttendance(ctx, p.EmployeeID)
+		if pgconv.IsNoRows(err) {
+			return ClockOutResult{}, notClockedIn()
+		}
 	}
 	if err != nil {
 		return ClockOutResult{}, err

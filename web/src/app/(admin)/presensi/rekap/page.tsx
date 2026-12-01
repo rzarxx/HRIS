@@ -40,8 +40,9 @@ export default function AttendanceReportPage() {
       (a, r) => ({
         days: a.days + r.work_days, present: a.present + r.present, late: a.late + r.late, leave: a.leave + r.leave,
         absent: a.absent + r.absent, review: a.review + r.review, worked: a.worked + r.worked_minutes, missed: a.missed + r.missed_clock_out,
+        auto: a.auto + r.auto_clock_out,
       }),
-      { days: 0, present: 0, late: 0, leave: 0, absent: 0, review: 0, worked: 0, missed: 0 },
+      { days: 0, present: 0, late: 0, leave: 0, absent: 0, review: 0, worked: 0, missed: 0, auto: 0 },
     );
     return { ...t, rate: t.days ? t.present / t.days : 0 };
   }, [rows]);
@@ -96,6 +97,7 @@ export default function AttendanceReportPage() {
             {!period.work_mode && <Summary label="Total cuti/izin" value={number(totals.leave)} />}
             {!period.work_mode && <Summary label="Total alpha" value={number(totals.absent)} />}
             <Summary label="Lupa presensi pulang" value={number(totals.missed)} />
+            <Summary label="Pulang otomatis" value={number(totals.auto)} />
             <Summary label="Total jam kerja" value={hours(totals.worked)} />
           </div>
         </div>
@@ -119,6 +121,7 @@ export default function AttendanceReportPage() {
                 {!period.work_mode && <Th align="right">Cuti/Izin</Th>}
                 {!period.work_mode && <Th align="right">Alpha</Th>}
                 <Th align="right">Lupa pulang</Th>
+                <Th align="right">Pulang otomatis</Th>
                 <Th align="right">Jam kerja</Th>
                 <Th align="right">Lama telat</Th>
                 {!period.work_mode && <Th align="right">Kehadiran</Th>}
@@ -149,6 +152,7 @@ export default function AttendanceReportPage() {
                   )}
                   {!period.work_mode && <Td align="right" className={`tabular-nums ${r.absent > 0 ? "font-medium text-red-700" : ""}`}>{r.absent}</Td>}
                   <Td align="right" className={`tabular-nums ${r.missed_clock_out > 0 ? "font-medium text-amber-700" : ""}`}>{r.missed_clock_out}</Td>
+                  <Td align="right" className={`tabular-nums ${r.auto_clock_out > 0 ? "font-medium text-amber-700" : ""}`}>{r.auto_clock_out}</Td>
                   <Td align="right" className="tabular-nums whitespace-nowrap">{hours(r.worked_minutes)}</Td>
                   <Td align="right" className="tabular-nums whitespace-nowrap">{r.late_minutes > 0 ? duration(r.late_minutes) : "-"}</Td>
                   {!period.work_mode && <Td align="right" className="tabular-nums">{r.work_days ? percent(r.present / r.work_days) : "-"}</Td>}

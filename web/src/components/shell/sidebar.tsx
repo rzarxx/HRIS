@@ -23,8 +23,8 @@ function Group({ item, pathname, badges, onNavigate }: { item: NavItem; pathname
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={expanded}
-        className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium ${
-          hasActiveChild ? "text-slate-900" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+          hasActiveChild ? "text-primary-700" : "text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-900"
         }`}
       >
         <Icon className="size-4 shrink-0" aria-hidden />
@@ -33,7 +33,7 @@ function Group({ item, pathname, badges, onNavigate }: { item: NavItem; pathname
         <ChevronDown className={`size-4 text-slate-400 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden />
       </button>
       {expanded && (
-        <ul className="mt-0.5 mb-1 ml-5 border-l border-slate-200 pl-3">
+        <ul className="mt-0.5 mb-1.5 ml-5 space-y-0.5 border-l border-slate-200/80 pl-3">
           {item.children!.map((c) => {
             const active = isActive(pathname, c.href);
             return (
@@ -42,8 +42,8 @@ function Group({ item, pathname, badges, onNavigate }: { item: NavItem; pathname
                   href={c.href}
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
-                  className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm ${
-                    active ? "bg-primary-50 font-medium text-primary-700 shadow-[inset_3px_0_0_var(--color-secondary-400)]" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-sm transition-colors ${
+                    active ? "bg-primary-50 font-semibold text-primary-700 ring-1 ring-primary-600/10" : "text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-900"
                   }`}
                 >
                   {c.label}
@@ -69,7 +69,7 @@ export function Sidebar({ permissions, onNavigate }: { permissions: string[]; on
   const badges: Badges = { approvals: approvals.data?.length ?? 0 };
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 items-center border-b border-slate-200 px-4">
+      <div className="flex h-16 items-center border-b border-slate-900/5 px-4">
         <Logo />
       </div>
       <nav aria-label="Menu utama" className="flex-1 overflow-y-auto p-3">
@@ -84,8 +84,10 @@ export function Sidebar({ permissions, onNavigate }: { permissions: string[]; on
                   href={item.href!}
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium ${
-                    active ? "bg-primary-50 text-primary-700 shadow-[inset_3px_0_0_var(--color-secondary-400)]" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
+                    active
+                      ? "bg-gradient-to-r from-emerald-500 to-primary-600 text-white shadow-[0_8px_18px_-8px_rgb(21_128_61/0.6)]"
+                      : "text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-900"
                   }`}
                 >
                   <Icon className="size-4 shrink-0" aria-hidden />
@@ -96,7 +98,7 @@ export function Sidebar({ permissions, onNavigate }: { permissions: string[]; on
           })}
         </ul>
       </nav>
-      <div className="border-t border-slate-200 px-4 py-3 text-[11px] text-slate-400">Versi 0.1</div>
+      <div className="border-t border-slate-900/5 px-4 py-3 text-[11px] text-slate-400">Versi 0.1</div>
     </div>
   );
 }

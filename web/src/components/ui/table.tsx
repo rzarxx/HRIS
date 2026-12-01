@@ -13,9 +13,37 @@ const stickyActions = {
 } as const;
 const stickyShadow = "[&_tr>*:last-child]:shadow-[-8px_0_8px_-8px_rgb(15_23_42_/_0.25)]";
 
-export function Table({ children, actions }: { children: ReactNode; actions?: keyof typeof stickyActions }) {
+/**
+ * Isi data-label setiap sel dari teks kepala kolomnya, agar CSS stack-mobile bisa menampilkan baris sebagai
+ * kartu berlabel di layar HP. Diperbarui saat baris berubah (paging, filter).
+ */
+function useCellLabels(table: React.RefObject<HTMLTableElement | null>, enabled: boolean) {
+  useEffect(() => {
+    const el = table.current;
+    if (!el || !enabled) return;
+    const apply = () => {
+      const heads = Array.from(el.querySelectorAll("thead th")).map((th) => (th.textContent ?? "").trim());
+      el.querySelectorAll("tbody tr").forEach((tr) => {
+        let col = 0;
+        Array.from(tr.children).forEach((cell) => {
+          const label = heads[col] ?? "";
+          if (cell.getAttribute("data-label") !== label) cell.setAttribute("data-label", label);
+          col += (cell as HTMLTableCellElement).colSpan || 1;
+        });
+      });
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(el, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [table, enabled]);
+}
+
+export function Table({ children, actions, stack = true }: { children: ReactNode; actions?: keyof typeof stickyActions; stack?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
+  const table = useRef<HTMLTableElement>(null);
   const [scroll, setScroll] = useState({ scrollable: false, more: false });
+  useCellLabels(table, stack);
 
   useEffect(() => {
     const el = box.current;
@@ -45,7 +73,10 @@ export function Table({ children, actions }: { children: ReactNode; actions?: ke
         aria-label={scroll.scrollable ? "Tabel, geser ke samping untuk melihat kolom lain" : undefined}
         className="relative overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-600"
       >
-        <table className={`w-full border-separate border-spacing-0 text-left text-sm ${actions ? stickyActions[actions] : ""} ${actions && scroll.more ? stickyShadow : ""}`}>
+        <table
+          ref={table}
+          className={`w-full border-separate border-spacing-0 text-left text-sm ${stack ? "stack-mobile" : ""} ${actions ? stickyActions[actions] : ""} ${actions && scroll.more ? stickyShadow : ""}`}
+        >
           {children}
         </table>
       </div>
@@ -60,7 +91,7 @@ export function Th({ children, align = "left", className = "" }: { children?: Re
   return (
     <th
       scope="col"
-      className={`border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold tracking-wide text-slate-500 uppercase whitespace-nowrap ${alignCls[align]} ${className}`}
+      className={`border-b border-slate-200/80 bg-slate-50/80 px-4 py-3 text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap ${alignCls[align]} ${className}`}
     >
       {children}
     </th>
@@ -68,7 +99,7 @@ export function Th({ children, align = "left", className = "" }: { children?: Re
 }
 
 export function Td({ children, align = "left", className = "" }: { children?: ReactNode; align?: "left" | "right" | "center"; className?: string }) {
-  return <td className={`border-b border-slate-100 px-4 py-2.5 text-slate-700 ${alignCls[align]} ${className}`}>{children}</td>;
+  return <td className={`border-b border-slate-100 px-4 py-3 text-slate-700 transition-colors ${alignCls[align]} ${className}`}>{children}</td>;
 }
 
 export function Pagination({
@@ -96,7 +127,7 @@ export function Pagination({
           aria-label="Halaman sebelumnya"
           disabled={page <= 1}
           onClick={() => onPage(page - 1)}
-          className="inline-flex size-8 items-center justify-center rounded-md border border-slate-200 bg-white transition-colors hover:bg-slate-50 active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
+          className="inline-flex size-9 items-center justify-center rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.06)] transition hover:bg-slate-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
         >
           <ChevronLeft className="size-4" />
         </button>
@@ -108,7 +139,7 @@ export function Pagination({
           aria-label="Halaman berikutnya"
           disabled={page >= pages}
           onClick={() => onPage(page + 1)}
-          className="inline-flex size-8 items-center justify-center rounded-md border border-slate-200 bg-white transition-colors hover:bg-slate-50 active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
+          className="inline-flex size-9 items-center justify-center rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.06)] transition hover:bg-slate-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white"
         >
           <ChevronRight className="size-4" />
         </button>

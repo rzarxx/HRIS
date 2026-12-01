@@ -91,7 +91,7 @@ export function NotificationBell() {
         <div
           role="dialog"
           aria-label="Notifikasi"
-          className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96"
+          className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[var(--shadow-pop)] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96"
         >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <p className="text-sm font-semibold text-slate-900">Notifikasi</p>

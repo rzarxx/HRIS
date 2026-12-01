@@ -9,10 +9,10 @@ export function PageHeader({ title, description, actions }: { title: string; des
   }, [title]);
 
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-        {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
+        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -27,10 +27,12 @@ export function Card({ title, actions, children, className = "", bodyClassName =
   bodyClassName?: string;
 }) {
   return (
-    <section className={`rounded-[var(--radius-card)] border border-slate-200 bg-white ${className}`}>
+    <section
+      className={`overflow-hidden rounded-[var(--radius-card)] border border-white/80 bg-white/90 shadow-[var(--shadow-card)] ring-1 ring-slate-900/5 backdrop-blur-sm ${className}`}
+    >
       {title && (
-        <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-          <h2 className="text-sm font-semibold text-slate-800">{title}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100/80 px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
           {actions}
         </div>
       )}
@@ -40,16 +42,16 @@ export function Card({ title, actions, children, className = "", bodyClassName =
 }
 
 const badgeTones = {
-  gray: "bg-slate-100 text-slate-700",
-  accent: "bg-primary-50 text-primary-700",
-  green: "bg-emerald-50 text-emerald-700",
-  amber: "bg-amber-50 text-amber-800",
-  red: "bg-red-50 text-red-700",
+  gray: "bg-slate-100 text-slate-700 ring-slate-500/10",
+  accent: "bg-primary-50 text-primary-700 ring-primary-600/15",
+  green: "bg-emerald-50 text-emerald-700 ring-emerald-600/15",
+  amber: "bg-amber-50 text-amber-800 ring-amber-600/20",
+  red: "bg-red-50 text-red-700 ring-red-600/15",
 } as const;
 
 export function Badge({ tone = "gray", children }: { tone?: keyof typeof badgeTones; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${badgeTones[tone]}`}>{children}</span>
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${badgeTones[tone]}`}>{children}</span>
   );
 }
 

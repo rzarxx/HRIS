@@ -52,11 +52,11 @@ export function Modal({
         // Seret dari dalam modal lalu lepas di luar juga memicu click di dialog, dan tidak boleh menutup form.
         if (dismissible && e.target === ref.current && pressedBackdrop.current) onClose();
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${width} rounded-lg bg-white p-0 shadow-xl backdrop:bg-slate-900/40`}
+      className={`m-auto w-[calc(100%-1.5rem)] ${width} rounded-2xl bg-white p-0 shadow-[var(--shadow-pop)] ring-1 ring-slate-900/5 backdrop:bg-slate-900/40 backdrop:backdrop-blur-[2px] max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none`}
     >
       {open && (
-        <div className="flex max-h-[85vh] flex-col">
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+        <div className="flex max-h-[90dvh] flex-col sm:max-h-[85vh]">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <h2 className="text-base font-semibold text-slate-900">{title}</h2>
             {dismissible && (
               <IconButton label="Tutup" onClick={onClose}>
@@ -65,7 +65,7 @@ export function Modal({
             )}
           </div>
           <div className="overflow-y-auto px-5 py-4">{children}</div>
-          {footer && <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">{footer}</div>}
+          {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3">{footer}</div>}
         </div>
       )}
     </dialog>

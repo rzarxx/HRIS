@@ -41,7 +41,7 @@ export function Header({ onMenu }: { onMenu: () => void }) {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-900/5 bg-white/75 px-4 backdrop-blur-xl sm:px-6">
       <IconButton label="Buka menu" onClick={onMenu} className="lg:hidden">
         <Menu className="size-5" />
       </IconButton>
@@ -61,7 +61,7 @@ export function Header({ onMenu }: { onMenu: () => void }) {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Cari nama / NIPY..."
           aria-label="Cari Pejuang"
-          className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pr-3 pl-9 text-sm focus:border-primary-600 focus:bg-white focus:ring-2 focus:ring-primary-100 focus:outline-none"
+          className="h-10 w-full rounded-xl border border-slate-200/80 bg-white/70 pr-3 pl-9 text-sm shadow-[inset_0_1px_2px_rgb(15_23_42/0.04)] transition focus:border-primary-600 focus:bg-white focus:ring-4 focus:ring-primary-100 focus:outline-none"
         />
       </form>
 
@@ -73,7 +73,7 @@ export function Header({ onMenu }: { onMenu: () => void }) {
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
             aria-haspopup="menu"
-            className="flex items-center gap-2.5 rounded-md py-1 pr-2 pl-1 hover:bg-slate-100"
+            className="flex items-center gap-2.5 rounded-xl py-1 pr-2 pl-1 transition-colors hover:bg-slate-900/[0.04]"
           >
             <Avatar employeeId={me?.employee_id} name={me?.full_name} hasPhoto={me?.has_photo} version={me?.photo_updated_at} />
             <span className="hidden text-left leading-tight sm:block">
@@ -82,7 +82,7 @@ export function Header({ onMenu }: { onMenu: () => void }) {
             </span>
           </button>
           {open && (
-            <div role="menu" className="absolute right-0 mt-1 w-56 rounded-md border border-slate-200 bg-white py-1 shadow-lg">
+            <div role="menu" className="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border border-slate-200/80 bg-white py-1 shadow-[var(--shadow-pop)]">
               <div className="border-b border-slate-100 px-3 py-2">
                 <p className="truncate text-sm font-medium text-slate-800">{me?.full_name}</p>
                 <p className="truncate text-xs text-slate-500">{me?.email ?? `NIPY ${me?.nip ?? ""}`}</p>

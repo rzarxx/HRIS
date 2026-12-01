@@ -73,7 +73,7 @@ func TestAutoClockOut(t *testing.T) {
 	lateIn := insert(ids[1], "2020-02-03", "2020-02-03 17:10+07", day) // masuk setelah akhir shift
 	noShift := insert(ids[2], "2020-02-03", "2020-02-03 09:00+07", "") // tanpa shift: pulang = masuk
 	nightRow := insert(ids[3], "2020-02-03", "2020-02-03 19:58+07", night)
-	recent := insert(ids[4], "2020-02-05", "2020-02-05 08:00+07", day) // batas tutup belum lewat
+	recent := insert(ids[4], "2020-02-05", "2020-02-05 08:00+07", "") // tanpa shift: batas 04.00 esok hari belum lewat
 	locked := insert(ids[5], "2020-02-04", "2020-02-04 08:00+07", day)
 	own := insert(sdmEmployee, "2020-02-03", "2020-02-03 08:00+07", day)
 	var sdmUser string
@@ -177,4 +177,43 @@ func TestAutoClockOut(t *testing.T) {
 	// Tanpa izin review ditolak.
 	pejuang := activeAccount(t, "pejuang", "SDM-PRS")
 	login(t, srv, pejuang.email, seedPassword).do(http.MethodGet, "/v1/admin/attendance/auto-clock-outs", nil).wantError(t, http.StatusForbidden, "FORBIDDEN_ROLE")
+}
+
+// TestAutoClockOutGraceAndOvertime menguji D74: presensi ditutup 3 jam setelah akhir shift dengan jam akhir
+// shift, lalu presensi pulang asli (lembur) menggantikannya.
+func TestAutoClockOutGraceAndOvertime(t *testing.T) {
+	f := newClockFixture(t, options{}, "08:00", "17:00") // Senin 2 Nov 2026 08.00 WIB
+	f.clockIn(t).want(t, http.StatusCreated)
+	ctx := context.Background()
+
+	f.clock.Set(wibTime(2, 19, 59))
+	if n, err := attendance.AutoClockOut(ctx, appPool, f.clock.Now()); err != nil || n != 0 {
+		t.Fatalf("sebelum 3 jam setelah shift ditutup %d (%v)", n, err)
+	}
+	f.clock.Set(wibTime(2, 20, 0))
+	if n, err := attendance.AutoClockOut(ctx, appPool, f.clock.Now()); err != nil || n != 1 {
+		t.Fatalf("3 jam setelah shift ditutup %d (%v), ingin 1", n, err)
+	}
+	var out time.Time
+	var auto bool
+	var worked int
+	if err := ownerPool.QueryRow(ctx, `SELECT clock_out_at, auto_clock_out, worked_minutes FROM attendances
+		WHERE employee_id = $1 AND work_date = '2026-11-02'`, f.account.employeeID).Scan(&out, &auto, &worked); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.In(pgconv.WIB).Format("15:04"); got != "17:00" || !auto || worked != 540 {
+		t.Fatalf("pulang otomatis = %s otomatis=%v menit=%d, ingin 17:00 otomatis 540", got, auto, worked)
+	}
+
+	// Lembur: presensi pulang asli pukul 20.30 menggantikan jam otomatis.
+	f.clock.Set(wibTime(2, 20, 30))
+	f.clockOut(t).want(t, http.StatusOK)
+	if err := ownerPool.QueryRow(ctx, `SELECT clock_out_at, auto_clock_out, worked_minutes FROM attendances
+		WHERE employee_id = $1 AND work_date = '2026-11-02'`, f.account.employeeID).Scan(&out, &auto, &worked); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.In(pgconv.WIB).Format("15:04"); got != "20:30" || auto || worked != 750 {
+		t.Fatalf("setelah lembur = %s otomatis=%v menit=%d, ingin 20:30 asli 750", got, auto, worked)
+	}
+	f.clockOut(t).wantError(t, http.StatusConflict, "ALREADY_CLOCKED_OUT")
 }

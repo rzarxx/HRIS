@@ -43,7 +43,7 @@ function pointOf(a: AttendanceMonitorItem): MonitorPoint | null {
   const latitude = a.out_latitude ?? a.in_latitude;
   const longitude = a.out_longitude ?? a.in_longitude;
   if (!color || latitude === null || longitude === null) return null;
-  const when = a.clock_out_at ? `Pulang ${timeOf(a.clock_out_at)}` : `Masuk ${timeOf(a.clock_in_at)}`;
+  const when = a.clock_out_at ? `Pulang ${timeOf(a.clock_out_at)}${a.auto_clock_out ? " (otomatis)" : ""}` : `Masuk ${timeOf(a.clock_in_at)}`;
   const place = a.work_mode ? (a.location_name ?? WORK_MODE[a.work_mode]) : "";
   return { id: a.employee_id, name: a.employee_name, detail: [STATE[stateOf(a)].label, when, place].filter(Boolean).join(" · "), color, latitude, longitude };
 }
@@ -171,7 +171,14 @@ export function AttendanceMonitor() {
                           {a.late_minutes > 0 && <p className="mt-1 text-xs text-slate-500">{duration(a.late_minutes)}</p>}
                         </Td>
                         <Td className="tabular-nums whitespace-nowrap">{timeOf(a.clock_in_at)}</Td>
-                        <Td className="tabular-nums whitespace-nowrap">{timeOf(a.clock_out_at)}</Td>
+                        <Td className="tabular-nums whitespace-nowrap">
+                          {timeOf(a.clock_out_at)}
+                          {a.auto_clock_out && (
+                            <span className="mt-1 block">
+                              <Badge tone="amber">Pulang otomatis</Badge>
+                            </span>
+                          )}
+                        </Td>
                         <Td>
                           {a.work_mode ? WORK_MODE[a.work_mode] : "-"}
                           {a.location_name && <p className="text-xs text-slate-500">{a.location_name}</p>}

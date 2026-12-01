@@ -178,6 +178,8 @@ func run() error {
 	approvalSvc.Register(store.RequestKindLeave, leaveSvc)
 	// Kepala unit yang cuti atau tidak merespons 2 hari kerja dilewati ke SDM (D72).
 	go approvalSvc.RunEscalation(ctx, 15*time.Minute)
+	// Presensi tanpa pulang ditutup 3 jam setelah akhir shift (D74); job harian mark-absent tetap jadi cadangan.
+	go attendance.RunAutoClockOut(ctx, pool, 15*time.Minute)
 	employeeSvc := employee.NewService(pool, authSvc.ResolveScope).WithEmailChanges(authSvc)
 	announcementSvc := announcement.NewService(pool)
 	if cfg.ClamAVAddress != "" {

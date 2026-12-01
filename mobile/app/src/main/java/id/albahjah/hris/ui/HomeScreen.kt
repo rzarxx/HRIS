@@ -207,7 +207,7 @@ private fun TodayCard(me: Me, today: AttendanceRecord?, now: ZonedDateTime, onCa
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TimeTile("Masuk", wibTime(today?.clockInAt), Modifier.weight(1f))
-            TimeTile("Pulang", wibTime(today?.clockOutAt), Modifier.weight(1f))
+            TimeTile("Pulang", wibTime(today?.clockOutAt), Modifier.weight(1f), note = "Pulang otomatis".takeIf { today?.autoClockOut == true })
         }
         Text(
             listOfNotNull(
@@ -224,7 +224,7 @@ private fun TodayCard(me: Me, today: AttendanceRecord?, now: ZonedDateTime, onCa
 }
 
 @Composable
-private fun TimeTile(label: String, value: String, modifier: Modifier = Modifier) {
+private fun TimeTile(label: String, value: String, modifier: Modifier = Modifier, note: String? = null) {
     Column(
         modifier.clip(RoundedCornerShape(16.dp)).background(Hc.Field).padding(horizontal = 16.dp, vertical = 14.dp)
             .semantics(mergeDescendants = true) {},
@@ -232,6 +232,8 @@ private fun TimeTile(label: String, value: String, modifier: Modifier = Modifier
     ) {
         Text(label, style = figmaText(12, FontWeight.Medium, Hc.InkSoft))
         Text(value, style = figmaText(24, FontWeight.Bold, if (value == "--:--") Hc.InkMuted else Hc.Ink, tracking = -0.3f).copy(lineHeight = 30.sp))
+        // Jam pulang diisi sistem karena lupa presensi pulang (D74).
+        if (note != null) Text(note, style = figmaText(11, FontWeight.SemiBold, Tone.Warning.content))
     }
 }
 

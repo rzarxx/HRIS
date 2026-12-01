@@ -40,7 +40,9 @@ SELECT e.id AS employee_id, e.nip, e.full_name, d.name AS division, s.name AS su
        COALESCE(sum(a.worked_minutes), 0)::bigint AS worked_minutes,
        count(a.id) FILTER (WHERE a.clock_in_at IS NOT NULL AND a.clock_out_at IS NULL AND a.status <> 'absent'
          AND (a.work_date + 1) + CASE WHEN sh.end_time <= sh.start_time THEN (sh.end_time - time '00:00') + interval '4 hours'
-                                      ELSE interval '4 hours' END <= @now_wib::timestamp) AS missed_clock_out
+                                      ELSE interval '4 hours' END <= @now_wib::timestamp) AS missed_clock_out,
+       -- Presensi yang jam pulangnya diisi sistem karena lupa absen pulang (D69, D74).
+       count(a.id) FILTER (WHERE a.auto_clock_out) AS auto_clock_out
 FROM employees e
 JOIN subdivisions s ON s.id = e.subdivision_id
 JOIN divisions d ON d.id = s.division_id
@@ -112,7 +114,7 @@ HAVING count(a.id) > 0 OR (sqlc.arg(work_mode)::text = '' AND e.status = 'active
 ORDER BY d.name, e.full_name, e.id;
 
 -- name: AttendanceExportRecords :many
-SELECT a.employee_id, a.work_date, a.clock_in_at, a.clock_out_at, a.status, a.late_minutes, a.work_mode
+SELECT a.employee_id, a.work_date, a.clock_in_at, a.clock_out_at, a.status, a.late_minutes, a.work_mode, a.auto_clock_out
 FROM attendances a
 JOIN employees e ON e.id = a.employee_id
 JOIN subdivisions s ON s.id = e.subdivision_id

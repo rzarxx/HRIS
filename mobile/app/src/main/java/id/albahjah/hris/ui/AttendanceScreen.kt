@@ -68,6 +68,11 @@ fun clockAction(me: Me, today: AttendanceRecord?): ClockAction = when {
     today?.status == "leave" && today?.clockInAt == null -> ClockAction("Hari ini cuti/izin", null, "Cuti atau izin Anda hari ini sudah disetujui.")
     today?.clockInAt == null -> ClockAction("Presensi masuk sekarang", PURPOSE_CLOCK_IN, null)
     today?.clockOutAt == null -> ClockAction("Presensi pulang sekarang", PURPOSE_CLOCK_OUT, null)
+    // Ditutup otomatis 3 jam setelah shift; bila masih bekerja (lembur), presensi pulang asli menggantikannya (D74).
+    today?.autoClockOut == true -> ClockAction(
+        "Presensi pulang sekarang", PURPOSE_CLOCK_OUT,
+        "Pulang otomatis tercatat ${wibTime(today?.clockOutAt)}. Presensi pulang bila Anda masih bekerja.",
+    )
     else -> ClockAction("Presensi hari ini selesai", null, null)
 }
 
@@ -89,6 +94,7 @@ fun AttendanceContent(
     val today = records?.firstOrNull { it.workDate == todayKey }
     val action = clockAction(me, today)
     val subtitle = when {
+        today?.autoClockOut == true -> "Anda lupa presensi pulang, jadi sistem mencatat pulang otomatis."
         today?.clockOutAt != null -> "Presensi hari ini selesai. Sampai jumpa besok."
         today?.clockInAt != null -> "Jangan lupa presensi pulang."
         else -> "Catat kehadiran sesuai jadwal kerja."

@@ -169,6 +169,11 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   Endpoint `GET /v1/admin/employees/import-template` dan `POST /v1/admin/employees/import`, audit `employee.imported`.
 
 ### Diubah
+- **Pulang otomatis 3 jam setelah akhir shift (D74).** Presensi tanpa pulang kini ditutup sekitar 3 jam setelah
+  jam pulang shift, tidak menunggu esok pagi. Jam yang dicatat tetap jam akhir shift, jadi ubar tidak berubah.
+  - Pejuang yang lembur tetap bisa presensi pulang; jam aslinya menggantikan jam otomatis.
+  - Tanda **Pulang otomatis** tampil di aplikasi (Beranda, tab Presensi, riwayat), Monitor Presensi, rekap presensi
+    (kolom baru), dan ekspor Excel (sel jam pulang berwarna kuning).
 - **Tampilan web admin lebih berdimensi dan responsif.**
   - Latar mint lembut, kartu berbayangan dengan sudut lebih bulat, tombol utama bergradasi, dan menu aktif yang
     lebih jelas, mengikuti arah desain `docs/DESIGN.md`.

@@ -77,8 +77,9 @@ func TestDeviceIntegrityTiersAndUnavailableFallback(t *testing.T) {
 		t.Fatalf("presensi saat Play tidak terjangkau harus review: %+v", in)
 	}
 
-	// SDM mengubah jalur perangkat ke manual (Jalur D) dengan masa berlaku 30 hari.
-	until := f.clock.Now().AddDate(0, 0, 30).UTC().Format(time.RFC3339)
+	// SDM mengubah jalur perangkat ke manual (Jalur D) dengan masa berlaku 30 hari. Batasnya diperiksa
+	// dengan jam sungguhan layanan perangkat, bukan jam palsu fixture, agar tes tidak kedaluwarsa.
+	until := time.Now().AddDate(0, 0, 30).UTC().Format(time.RFC3339)
 	f.sdm.do(http.MethodPost, "/v1/admin/devices/"+f.deviceID+"/tier", map[string]any{
 		"integrity_tier":        "manual",
 		"manual_approved_until": until,

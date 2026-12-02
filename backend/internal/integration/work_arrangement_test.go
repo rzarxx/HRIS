@@ -1,8 +1,8 @@
 package integration
 
 import (
-	"encoding/json"
 	"context"
+	"encoding/json"
 	"net/http"
 	"sync"
 	"testing"

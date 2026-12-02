@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +60,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
@@ -93,6 +98,31 @@ fun AppLogo(size: Dp = 64.dp) {
     )
 }
 
+/** Loading awal dengan bentuk halaman nyata, agar perpindahan dari masuk ke ruang kerja terasa utuh. */
+@Composable
+fun MainLoadingContent() {
+    Box(Modifier.fillMaxSize().ambientCanvas().statusBarsPadding(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppLogo(size = 48.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Menyiapkan ruang kerja", style = MaterialTheme.typography.titleMedium, color = Hc.Ink)
+                    Text("Memuat profil dan presensi terbaru", style = MaterialTheme.typography.bodySmall, color = Hc.InkSoft)
+                }
+            }
+            SkeletonCard(lines = 3)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SkeletonBlock(Modifier.weight(1f).height(104.dp), RoundedCornerShape(20.dp))
+                SkeletonBlock(Modifier.weight(1f).height(104.dp), RoundedCornerShape(20.dp))
+            }
+            SkeletonCard(lines = 2)
+        }
+    }
+}
+
 private const val LOGO_ASPECT = 915f / 586f
 
 /** Bilah judul putih untuk layar turunan. */
@@ -123,7 +153,10 @@ fun SectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.fillMaxWidth().softShadow(shape).clip(shape).background(Hc.Surface).padding(padding),
+        modifier.fillMaxWidth().softShadow(shape, 12.dp).clip(shape)
+            .background(Color.White.copy(alpha = 0.78f))
+            .border(1.dp, Color.White.copy(alpha = 0.9f), shape)
+            .padding(padding),
         content = content,
     )
 }
@@ -263,6 +296,7 @@ fun CenterMessage(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     tone: Tone = Tone.Neutral,
+    iconScale: Float = 1f,
     loading: Boolean = false,
     extra: (@Composable ColumnScope.() -> Unit)? = null,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
@@ -277,7 +311,7 @@ fun CenterMessage(
             when {
                 loading -> CircularProgressIndicator(color = Hc.Brand, strokeWidth = 3.dp, modifier = Modifier.size(48.dp))
                 icon != null -> Box(
-                    Modifier.size(112.dp).clip(CircleShape).background(tone.container.copy(alpha = 0.5f)),
+                    Modifier.size(112.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale }.clip(CircleShape).background(tone.container.copy(alpha = 0.5f)),
                     contentAlignment = Alignment.Center,
                 ) { IconBadge(icon, tone, size = 80.dp) }
             }
@@ -350,13 +384,24 @@ fun rememberConfirmHaptic(): () -> Unit {
 @Composable
 fun SkeletonBlock(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(6.dp)) {
     val pulse = rememberInfiniteTransition(label = "kerangka")
-    val level by pulse.animateFloat(
-        initialValue = 0.55f,
+    val progress by pulse.animateFloat(
+        initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "kerangka alfa",
+        animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Restart),
+        label = "kilau kerangka",
     )
-    Box(modifier.graphicsLayer { alpha = level }.clip(shape).background(Fg.Gray200))
+    Box(
+        modifier.clip(shape).drawBehind {
+            val centerX = size.width * progress
+            drawRect(
+                Brush.linearGradient(
+                    colors = listOf(Fg.Gray200, Color.White.copy(alpha = 0.88f), Fg.Gray200),
+                    start = Offset(centerX - size.width * 0.45f, 0f),
+                    end = Offset(centerX + size.width * 0.45f, size.height),
+                ),
+            )
+        },
+    )
 }
 
 /** Kartu kerangka seukuran kartu daftar, untuk menggantikan spinner saat daftar dimuat. */

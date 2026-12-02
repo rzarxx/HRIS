@@ -861,6 +861,8 @@ type Record struct {
 	WorkMode      string  `json:"work_mode"`
 	LocationName  *string `json:"location_name"`
 	AutoClockOut  bool    `json:"auto_clock_out"` // ditutup sistem karena lupa absen pulang (D69)
+	ShiftStart    *string `json:"shift_start"`    // jam shift hari itu (HH:MM WIB), untuk kartu Beranda (D75)
+	ShiftEnd      *string `json:"shift_end"`
 }
 
 // Mine mengembalikan riwayat presensi sendiri. Bawaannya 31 hari terakhir.
@@ -900,7 +902,7 @@ func (s *Service) Mine(ctx context.Context, p auth.Principal, fromRaw, toRaw str
 			ID: r.ID.String(), WorkDate: r.WorkDate.Time.Format("2006-01-02"), Status: string(r.Status),
 			ClockInAt: pgconv.TimeString(r.ClockInAt), ClockOutAt: pgconv.TimeString(r.ClockOutAt),
 			LateMinutes: r.LateMinutes, WorkMode: r.WorkMode, LocationName: pgconv.TextPtr(r.LocationName),
-			AutoClockOut: r.AutoClockOut,
+			AutoClockOut: r.AutoClockOut, ShiftStart: nonEmpty(r.ShiftStart), ShiftEnd: nonEmpty(r.ShiftEnd),
 		}
 		if r.WorkedMinutes.Valid {
 			record.WorkedMinutes = &r.WorkedMinutes.Int32
@@ -981,5 +983,17 @@ func (h *Handler) Mine(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.Data(w, http.StatusOK, rows)
+	shift, err := h.svc.TodayShift(r.Context(), p)
+	if err != nil {
+		return err
+	}
+	return httpx.DataMeta(w, rows, map[string]any{"today_shift": shift})
+}
+
+// nonEmpty mengubah string kosong menjadi nil untuk kolom opsional di JSON.
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

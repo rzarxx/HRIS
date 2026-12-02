@@ -6,6 +6,13 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.collectAsState
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
@@ -54,6 +61,7 @@ import id.albahjah.hris.ui.LoginScreen
 import id.albahjah.hris.ui.AppLogo
 import id.albahjah.hris.ui.Hc
 import id.albahjah.hris.ui.MainScreen
+import id.albahjah.hris.ui.IntroductionScreen
 import id.albahjah.hris.ui.StatusBarIcons
 
 class MainActivity : ComponentActivity() {
@@ -114,13 +122,46 @@ class MainActivity : ComponentActivity() {
                 }
                 val nav = rememberNavController()
                 Box(Modifier.fillMaxSize()) {
-                NavHost(navController = nav, startDestination = "start") {
+                NavHost(
+                    navController = nav,
+                    startDestination = "start",
+                    enterTransition = {
+                        fadeIn(tween(220)) + slideInHorizontally(
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            initialOffsetX = { it / 16 },
+                        )
+                    },
+                    exitTransition = {
+                        fadeOut(tween(150)) + slideOutHorizontally(tween(190)) { -it / 24 }
+                    },
+                    popEnterTransition = {
+                        fadeIn(tween(220)) + slideInHorizontally(
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            initialOffsetX = { -it / 16 },
+                        )
+                    },
+                    popExitTransition = {
+                        fadeOut(tween(150)) + slideOutHorizontally(tween(190)) { it / 24 }
+                    },
+                ) {
                     composable("start") {
                         Splash()
                         LaunchedEffect(Unit) {
-                            // Offline tetap ke beranda dengan data cache; hanya sesi yang ditolak server ke layar masuk (D62).
-                            nav.replaceWith(if (app.repository.resume() == ResumeState.LoggedOut) "login" else "home")
+                            if (!app.prefs.hasSeenIntroduction) {
+                                nav.replaceWith("introduction")
+                            } else {
+                                // Offline tetap ke beranda dengan data cache; hanya sesi yang ditolak server ke layar masuk (D62).
+                                nav.replaceWith(if (app.repository.resume() == ResumeState.LoggedOut) "login" else "home")
+                            }
                         }
+                    }
+                    composable("introduction") {
+                        IntroductionScreen(
+                            onFinish = {
+                                app.prefs.markIntroductionSeen()
+                                nav.replaceWith("start")
+                            },
+                        )
                     }
                     composable("login") {
                         LoginScreen(app.repository, crash, dismissCrash) { nav.replaceWith("home") }

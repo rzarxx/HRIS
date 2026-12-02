@@ -76,7 +76,7 @@ interface HrisApi {
     ): DataResponse<ClockOutResult>
 
     @GET("v1/attendance")
-    suspend fun history(@Query("from") from: String? = null, @Query("to") to: String? = null): DataResponse<List<AttendanceRecord>>
+    suspend fun history(@Query("from") from: String? = null, @Query("to") to: String? = null): HistoryResponse
 
     @GET("v1/face/status")
     suspend fun faceStatus(): DataResponse<FaceStatus>

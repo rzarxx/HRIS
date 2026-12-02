@@ -60,9 +60,11 @@ WHERE employee_id = $1 AND clock_in_at IS NOT NULL AND auto_clock_out AND adjust
 ORDER BY work_date DESC LIMIT 1;
 
 -- name: ListMyAttendance :many
-SELECT a.id, a.work_date, a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.worked_minutes, a.work_mode, a.auto_clock_out, l.name AS location_name
+SELECT a.id, a.work_date, a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.worked_minutes, a.work_mode, a.auto_clock_out, l.name AS location_name,
+       COALESCE(to_char(sh.start_time, 'HH24:MI'), '')::text AS shift_start, COALESCE(to_char(sh.end_time, 'HH24:MI'), '')::text AS shift_end
 FROM attendances a
 LEFT JOIN office_locations l ON l.id = a.location_id
+LEFT JOIN shifts sh ON sh.id = a.shift_id
 WHERE a.employee_id = @employee_id AND a.work_date >= @from_date AND a.work_date <= @to_date
 ORDER BY a.work_date DESC;
 

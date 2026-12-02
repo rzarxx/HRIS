@@ -15,14 +15,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +87,7 @@ val ContentWidth = Modifier.widthIn(max = 560.dp)
 
 /** Tab Presensi, mengikuti frame "Attendant" di kit Figma. */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun AttendanceContent(
     me: Me,
     records: List<AttendanceRecord>?,
@@ -100,20 +107,27 @@ fun AttendanceContent(
         else -> "Catat kehadiran sesuai jadwal kerja."
     }
     val past = records.orEmpty().filter { it.workDate != todayKey }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    LazyColumn(
-        modifier.fillMaxSize().background(Hc.Canvas).statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentSpace(20.dp)),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Column(
+        modifier.fillMaxSize().ambientCanvas().nestedScroll(scrollBehavior.nestedScrollConnection),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        item(key = "judul") { PageHeader("Presensi", subtitle, ContentWidth) }
+        CollapsingGlassHeader("Presensi", scrollBehavior)
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentSpace(20.dp)),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+        item(key = "subjudul") { Text(subtitle, style = figmaText(13, color = Hc.InkSoft), modifier = ContentWidth.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) }
         item(key = "jam") {
             WorkingHourCard(
                 todayMinutes = today?.let { workedMinutesOf(it, now) } ?: 0,
                 periodMinutes = records?.let { monthWorkedMinutes(it, now) } ?: 0,
                 period = monthPeriodLabel(now.toLocalDate()),
                 action = action,
+                active = today?.clockInAt != null && today.clockOutAt == null,
                 onCapture = onCapture,
                 modifier = ContentWidth,
             )
@@ -135,19 +149,22 @@ fun AttendanceContent(
             past.isEmpty() -> item {
                 FigmaCard(ContentWidth, title = "Belum ada riwayat", subtitle = "Presensi 31 hari terakhir akan muncul di sini.") {}
             }
-            else -> items(past, key = { it.id }) { AttendanceHistoryCard(it, now, ContentWidth) }
+            else -> itemsIndexed(past, key = { _, record -> record.id }) { index, record ->
+                StaggeredReveal(index) { AttendanceHistoryCard(record, now, ContentWidth) }
+            }
+        }
         }
     }
 }
 
 @Composable
-private fun WorkingHourCard(todayMinutes: Int, periodMinutes: Int, period: String, action: ClockAction, onCapture: (String) -> Unit, modifier: Modifier) {
+private fun WorkingHourCard(todayMinutes: Int, periodMinutes: Int, period: String, action: ClockAction, active: Boolean, onCapture: (String) -> Unit, modifier: Modifier) {
     FigmaCard(modifier, title = "Total jam kerja", subtitle = "Periode $period", gap = 16.dp) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HourTile("Hari ini", hourMinute(todayMinutes), Modifier.weight(1f))
+            HourTile("Hari ini", hourMinute(todayMinutes), Modifier.weight(1f), active)
             HourTile("Periode ini", hourMinute(periodMinutes), Modifier.weight(1f))
         }
-        FigmaPrimaryButton(action.label, onClick = { action.purpose?.let(onCapture) }, enabled = action.purpose != null)
+        AttendanceActionButton(action.label, enabled = action.purpose != null) { action.purpose?.let(onCapture) }
         if (action.note != null) {
             Text(action.note, style = figmaText(12, color = Hc.InkSoft, lineHeight = 1.4f), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
@@ -155,7 +172,7 @@ private fun WorkingHourCard(todayMinutes: Int, periodMinutes: Int, period: Strin
 }
 
 @Composable
-private fun HourTile(label: String, value: String, modifier: Modifier) {
+private fun HourTile(label: String, value: String, modifier: Modifier, active: Boolean = false) {
     Column(
         modifier
             .clip(RoundedCornerShape(16.dp))
@@ -164,9 +181,14 @@ private fun HourTile(label: String, value: String, modifier: Modifier) {
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(label, style = figmaText(12, FontWeight.Medium, Hc.InkSoft))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, style = figmaText(12, FontWeight.Medium, Hc.InkSoft))
+            if (active) androidx.compose.foundation.Canvas(Modifier.size(7.dp)) { drawCircle(Hc.BrandBright) }
+        }
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, style = figmaText(24, FontWeight.Bold, Hc.Ink, tracking = -0.3f).copy(lineHeight = 30.sp), maxLines = 1)
+            AnimatedContent(value, label = "jam kerja") { shown ->
+                Text(shown, style = figmaText(24, FontWeight.Bold, Hc.Ink, tracking = -0.3f).copy(lineHeight = 30.sp), maxLines = 1)
+            }
             Text(" jam", style = figmaText(13, color = Hc.InkSoft), modifier = Modifier.padding(bottom = 4.dp))
         }
     }
@@ -178,12 +200,15 @@ fun AttendanceHistoryCard(record: AttendanceRecord, now: ZonedDateTime, modifier
     val date = runCatching { LocalDate.parse(record.workDate) }.getOrNull()
     val (status, tone) = statusLabel(record.status)
     val worked = workedMinutesOf(record, now)
+    val incomplete = record.clockInAt != null && record.clockOutAt == null
+    val rowShape = RoundedCornerShape(18.dp)
     Row(
         modifier
             .fillMaxWidth()
-            .softShadow(RoundedCornerShape(18.dp), 6.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Hc.Surface)
+            .softShadow(rowShape, 8.dp)
+            .clip(rowShape)
+            .background(if (incomplete) Color(0xFFFFFBEB) else Color.White.copy(alpha = 0.82f))
+            .border(1.dp, if (incomplete) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.9f), rowShape)
             .padding(14.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
@@ -216,6 +241,7 @@ fun AttendanceHistoryCard(record: AttendanceRecord, now: ZonedDateTime, modifier
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (record.status != "present") StatusChip(status, tone)
+        if (incomplete) StatusChip("Belum pulang", Tone.Warning)
+        else if (record.status != "present") StatusChip(status, tone)
     }
 }

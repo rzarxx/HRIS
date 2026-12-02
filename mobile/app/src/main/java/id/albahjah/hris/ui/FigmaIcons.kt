@@ -14,6 +14,11 @@ import androidx.compose.ui.unit.dp
  * Warna asli diganti hitam agar mengikuti tint [androidx.compose.material3.Icon].
  */
 object FigmaIcons {
+    /** Salin ke papan klip. */
+    val Copy = vector("Copy", 18f, 18f,
+        S("M6.75 6.75V4.5C6.75 3.5335 7.5335 2.75 8.5 2.75H14.5C15.4665 2.75 16.25 3.5335 16.25 4.5V12.5C16.25 13.4665 15.4665 14.25 14.5 14.25H12.25", 1.5f),
+        S("M4.5 6.75H10.5C11.4665 6.75 12.25 7.5335 12.25 8.5V14.5C12.25 15.4665 11.4665 16.25 10.5 16.25H4.5C3.5335 16.25 2.75 15.4665 2.75 14.5V8.5C2.75 7.5335 3.5335 6.75 4.5 6.75Z", 1.5f),
+    )
     /** Beranda (linear). */
     val NavHome = vector("NavHome", 24f, 24f,
         S("M9.02 2.84L3.63 7.04C2.73 7.74 2 9.23 2 10.36V17.77C2 20.09 3.89 21.99 6.21 21.99H17.79C20.11 21.99 22 20.09 22 17.78V10.5C22 9.29 21.19 7.74 20.2 7.05L14.02 2.72C12.62 1.74 10.37 1.79 9.02 2.84Z", 1.5f),

@@ -6,6 +6,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -162,9 +165,27 @@ fun PdfContent(key: String, name: String, load: suspend () -> ByteArray, modifie
 
 /** Pratinjau dimuat otomatis lewat API bersesi, tanpa membuka aplikasi lain. */
 @Composable
-fun InlineAttachment(announcementId: String, attachment: AnnouncementAttachment, load: suspend () -> ByteArray, onExpand: () -> Unit) {
+@OptIn(ExperimentalSharedTransitionApi::class)
+fun InlineAttachment(
+    announcementId: String,
+    attachment: AnnouncementAttachment,
+    load: suspend () -> ByteArray,
+    onExpand: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
+    val transitionScope = sharedTransitionScope
+    val visibilityScope = animatedVisibilityScope
+    val sharedPreviewModifier = if (transitionScope != null && visibilityScope != null) {
+        with(transitionScope) {
+            Modifier.sharedBounds(
+                rememberSharedContentState("announcement-attachment:${attachment.id}"),
+                visibilityScope,
+            )
+        }
+    } else Modifier
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AttachmentContent("attachment:${attachment.id}", attachment.contentType, attachment.fileName, load, inline = true)
+        AttachmentContent("attachment:${attachment.id}", attachment.contentType, attachment.fileName, load, inline = true, modifier = sharedPreviewModifier)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(attachment.fileName, style = figmaText(12, color = Hc.InkSoft), modifier = Modifier.weight(1f), maxLines = 2)
             TextButton(onClick = onExpand) { Text("Perbesar") }
@@ -173,10 +194,24 @@ fun InlineAttachment(announcementId: String, attachment: AnnouncementAttachment,
 }
 
 @Composable
-fun AttachmentViewerScreen(repository: Repository, announcementId: String, attachment: AnnouncementAttachment, onBack: () -> Unit) {
+@OptIn(ExperimentalSharedTransitionApi::class)
+fun AttachmentViewerScreen(
+    repository: Repository,
+    announcementId: String,
+    attachment: AnnouncementAttachment,
+    onBack: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+) {
+    val sharedPreviewModifier = with(sharedTransitionScope) {
+        Modifier.sharedBounds(
+            rememberSharedContentState("announcement-attachment:${attachment.id}"),
+            animatedVisibilityScope,
+        )
+    }
     Column(Modifier.fillMaxSize().background(Fg.PageProfile)) {
         FigmaHeader(attachment.fileName, onBack)
-        AttachmentContent("attachment:${attachment.id}", attachment.contentType, attachment.fileName, load = { repository.attachment(announcementId, attachment.id) }, inline = false, modifier = Modifier.weight(1f).navigationBarsPadding())
+        AttachmentContent("attachment:${attachment.id}", attachment.contentType, attachment.fileName, load = { repository.attachment(announcementId, attachment.id) }, inline = false, modifier = Modifier.weight(1f).navigationBarsPadding().then(sharedPreviewModifier))
     }
 }
 

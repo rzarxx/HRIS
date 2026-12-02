@@ -1,5 +1,16 @@
 package id.albahjah.hris.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import id.albahjah.hris.data.TodayPlace
+import id.albahjah.hris.location.AreaStatus
+import id.albahjah.hris.location.Fix
+import id.albahjah.hris.location.LocationReader
+import id.albahjah.hris.location.areaStatus
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -81,6 +92,8 @@ fun MainScreen(
     onLoggedOut: () -> Unit,
     /** Memulai pembaruan: Play in-app update bila terpasang dari Play Store, selain itu membuka tautan (D63). */
     onStartUpdate: (String) -> Unit = {},
+    /** Pembaca lokasi untuk cek area kantor langsung di Beranda (D76); null di pratinjau. */
+    location: LocationReader? = null,
 ) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -91,6 +104,10 @@ fun MainScreen(
     var records by remember { mutableStateOf<List<AttendanceRecord>?>(null) }
     var historyError by remember { mutableStateOf<String?>(null) }
     var todayShift by remember { mutableStateOf<TodayShift?>(null) }
+    var todayPlace by remember { mutableStateOf<TodayPlace?>(null) }
+    // Posisi terakhir untuk cek area kantor; null saat belum terbaca.
+    var areaFix by remember { mutableStateOf<Fix?>(null) }
+    var areaReadFailed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var reload by remember { mutableIntStateOf(0) }
@@ -141,6 +158,7 @@ fun MainScreen(
         if (me == null) me = repository.cachedMe()
         if (records == null) records = repository.cachedHistory()
         if (todayShift == null) todayShift = repository.cachedTodayShift()
+        if (todayPlace == null) todayPlace = repository.cachedTodayPlace()
         loading = true
         error = null
         historyError = null
@@ -150,6 +168,7 @@ fun MainScreen(
             try {
                 records = repository.history()
                 todayShift = repository.todayShift
+                todayPlace = repository.todayPlace
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -192,6 +211,26 @@ fun MainScreen(
     // depan layar, karena notifikasi push belum ada. Tunda "Nanti saja" berakhir di sini. Efek ini berada di
     // atas halaman sub (Data pribadi, Ganti kata sandi) agar tetap berjalan walau halaman itu sedang dibuka.
     val canPayslip = "payslip:read" in current.permissions
+    // Cek area kantor langsung (D76). Izin lokasi bisa diminta dari chip di kartu shift.
+    val context = LocalContext.current
+    var locationAsked by remember { mutableIntStateOf(0) }
+    // Dihitung ulang setelah izin diminta dan setiap aplikasi kembali ke depan (izin bisa diubah di pengaturan).
+    val locationGranted = remember(locationAsked) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        locationAsked++
+        if (ok && location != null) scope.launch { location.recent()?.let { areaFix = it } ?: run { areaReadFailed = true } }
+    }
+    val area: AreaStatus? = when {
+        location == null || todayPlace == null -> null
+        todayPlace?.mode == "wfa" -> AreaStatus.Anywhere
+        todayPlace?.locations.isNullOrEmpty() -> null
+        !locationGranted -> AreaStatus.NoPermission
+        areaFix != null -> areaFix?.let { areaStatus(todayPlace, it.latitude, it.longitude) }
+        areaReadFailed -> AreaStatus.Unavailable
+        else -> AreaStatus.Checking
+    }
     var currentTime by remember { mutableStateOf(ZonedDateTime.now(Wib)) }
     LifecycleResumeEffect(announcements) {
         currentTime = ZonedDateTime.now(Wib)
@@ -210,7 +249,21 @@ fun MainScreen(
         // Slip baru terbit dicek setiap aplikasi kembali ke depan (belum ada notifikasi push, D68).
         if (canPayslip) payslips.refresh()
         notices.refresh()
-        onPauseOrDispose { job.cancel(); clockJob.cancel() }
+        // Play Integrity dipanaskan agar presensi tidak menunggu lama (D76).
+        scope.launch { repository.warmUpIntegrity() }
+        locationAsked++
+        // Posisi dibaca saat Beranda tampil lalu tiap 45 detik, hanya bila izin lokasi sudah ada (D76).
+        val areaJob = scope.launch {
+            while (location != null) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    val fix = location.recent()
+                    areaReadFailed = fix == null
+                    if (fix != null) areaFix = fix
+                }
+                delay(45_000)
+            }
+        }
+        onPauseOrDispose { job.cancel(); clockJob.cancel(); areaJob.cancel() }
     }
 
     // Foto profil diunduh sekali per versi (photo_updated_at) lalu dipakai Beranda, Profil, dan Data pribadi.
@@ -348,6 +401,8 @@ fun MainScreen(
             me = current,
             records = records,
             todayShift = todayShift,
+            area = area,
+            onRequestLocation = { locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
             historyError = historyError,
             now = now,
             refreshing = loading,
@@ -393,6 +448,10 @@ fun MainScreen(
                 onRefresh = { payslips.refresh() },
             ),
             notifications = notices.unreadRequests,
+            // Tunggu pop-up pengumuman selesai agar panduan tidak bertumpuk dengannya.
+            showTour = repository.prefs.showHomeTour && popup == null && !current.mustChangePassword,
+            onTourDone = { repository.prefs.finishHomeTour() },
+            onTour = { repository.prefs.replayHomeTour(); tab = MainTab.Home },
             onNotification = {
                 // Approver langsung ke kotak Persetujuan; pemohon ke daftar pengajuannya.
                 notices.markRead(it.id)
@@ -474,6 +533,8 @@ fun MainTabs(
     me: Me,
     records: List<AttendanceRecord>?,
     todayShift: TodayShift? = null,
+    area: AreaStatus? = null,
+    onRequestLocation: () -> Unit = {},
     historyError: String?,
     now: ZonedDateTime,
     refreshing: Boolean,
@@ -501,6 +562,11 @@ fun MainTabs(
     notifications: List<AppNotification> = emptyList(),
     onNotification: (AppNotification) -> Unit = {},
     onMessage: (String) -> Unit = {},
+    showTour: Boolean = false,
+    onTourDone: () -> Unit = {},
+    /** Langkah awal panduan; hanya untuk gambar layar. */
+    tourStartStep: Int = 0,
+    onTour: () -> Unit = {},
 ) {
     // Isi tab menjadi sumber blur; bottom bar kaca mengambang di atasnya.
     val scope = rememberCoroutineScope()
@@ -526,7 +592,9 @@ fun MainTabs(
     }
     val pending = if (requests.canApprove) requests.data.pending?.size ?: 0 else 0
     if (tab == MainTab.Profile || tab == MainTab.Payslip) SecureScreen()
+    val tourTargets = remember { TourTargets() }
     Box(Modifier.fillMaxSize().ambientCanvas()) {
+      CompositionLocalProvider(LocalTourTargets provides tourTargets) {
         Box(Modifier.fillMaxSize().hazeSource(haze)) {
           CompositionLocalProvider(
               LocalBottomBarSpace provides glassBarSpace(),
@@ -546,6 +614,8 @@ fun MainTabs(
                         me = me,
                         today = records?.firstOrNull { it.workDate == now.toLocalDate().toString() },
                         todayShift = todayShift,
+                        area = area,
+                        onRequestLocation = onRequestLocation,
                         now = now,
                         refreshing = refreshing,
                         crash = crash,
@@ -609,6 +679,7 @@ fun MainTabs(
                         footer = footer,
                         onChildren = onChildren,
                         onMessage = onMessage,
+                        onTour = onTour,
                     )
                 }
             }
@@ -622,11 +693,17 @@ fun MainTabs(
             onSelect = onTab,
             hazeState = haze,
             modifier = Modifier.align(Alignment.BottomCenter),
+            barModifier = Modifier.tourTarget(tourTargets, TourKeys.Nav, corner = 32.dp, pad = 6.dp),
             badges = mapOf(MainTab.Requests to pending, MainTab.Payslip to if (payslips.enabled) payslips.unread else 0),
             pageProgress = pagerState.currentPage + pagerState.currentPageOffsetFraction,
             onScrubDelta = { delta -> pagerState.dispatchRawDelta(delta * pagerState.layoutInfo.pageSize) },
             onScrubEnd = { scope.launch { pagerState.animateScrollToPage(pagerState.targetPage) } },
         )
+      }
+        // Panduan fitur setelah login pertama (D76), hanya di Beranda.
+        if (showTour && tab == MainTab.Home && pagerState.currentPage == MainTab.Home.ordinal) {
+            FeatureTour(tourTargets, onDone = onTourDone, startStep = tourStartStep)
+        }
     }
 }
 

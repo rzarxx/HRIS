@@ -203,6 +203,13 @@ func TestClockInAndOut(t *testing.T) {
 				End     string `json:"end"`
 				WorkDay bool   `json:"work_day"`
 			} `json:"today_shift"`
+			TodayPlace struct {
+				Mode      string `json:"mode"`
+				Locations []struct {
+					Name    string `json:"name"`
+					RadiusM int    `json:"radius_m"`
+				} `json:"locations"`
+			} `json:"today_place"`
 		} `json:"meta"`
 	}
 	if err := json.Unmarshal(res.body, &page); err != nil {
@@ -217,6 +224,10 @@ func TestClockInAndOut(t *testing.T) {
 	}
 	if ts := page.Meta.TodayShift; ts == nil || ts.Name != "Uji" || ts.Start != "08:00" || ts.End != "17:00" || !ts.WorkDay {
 		t.Errorf("jadwal shift hari ini: %s", res.body)
+	}
+	// Tempat kerja hari ini untuk cek area kantor di aplikasi (D76).
+	if tp := page.Meta.TodayPlace; tp.Mode != "onsite" || len(tp.Locations) != 1 || tp.Locations[0].Name != "Kantor Pusat" || tp.Locations[0].RadiusM != 100 {
+		t.Errorf("tempat kerja hari ini: %s", res.body)
 	}
 	f.hp.do(http.MethodGet, "/v1/attendance?from=2026-01-01&to=2026-11-30", nil).wantError(t, http.StatusBadRequest, "VALIDATION_FAILED")
 	f.hp.do(http.MethodGet, "/v1/attendance?from=salah", nil).wantError(t, http.StatusBadRequest, "VALIDATION_FAILED")

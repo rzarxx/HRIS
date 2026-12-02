@@ -169,6 +169,16 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   Endpoint `GET /v1/admin/employees/import-template` dan `POST /v1/admin/employees/import`, audit `employee.imported`.
 
 ### Diubah
+- **Presensi lebih cepat dan lebih jelas (D76).**
+  - Token Play Integrity memakai API Standard yang dipanaskan lebih awal, dan GPS dibaca bersamaan dengan verifikasi
+    wajah, sehingga setelah foto diambil presensi tidak menunggu lama.
+  - Layar kirim menampilkan tahap Foto wajah, Lokasi, dan Verifikasi.
+  - Kartu shift di Beranda menampilkan status area kantor langsung: di area, di luar area beserta jaraknya, WFA, atau
+    dinas luar. Riwayat presensi menyertakan `meta.today_place`.
+  - Getar halus saat gerakan wajah terbaca, verifikasi lolos, presensi gagal, dan saat masuk area kantor.
+  - Server mencatat lama tiap tahap presensi di log agar tahap yang lambat terlihat.
+- **Panduan fitur setelah login pertama (D76).** Sorotan bertahap di Beranda menjelaskan presensi, pembaruan, layanan,
+  dan geser untuk pindah menu; bisa diulang dari Profil > Panduan fitur.
 - **Tampilan baru aplikasi Android (D75).** Mengikuti `docs/DESIGN.md`: latar mint, kartu kaca berbayangan, bar menu
   melayang, geser antar-tab, efek tekan dan getar halus, placeholder berkilau saat memuat, sorotan "Belum pulang", nominal slip tersembunyi sampai diketuk, salin NIPY dan kontak, animasi kamera
   wajah, dan layar perkenalan. Tombol presensi tetap ditekan, tidak digeser.

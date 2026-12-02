@@ -1223,8 +1223,9 @@ paths:
                     items: { $ref: "#/components/schemas/AttendanceRecord" }
                   meta:
                     type: object
-                    required: [today_shift]
+                    required: [today_shift, today_place]
                     properties:
+                      today_place: { $ref: "#/components/schemas/TodayPlace" }
                       today_shift:
                         description: "Jadwal shift hari kerja saat ini untuk kartu Beranda (D75); null bila Pejuang belum punya shift."
                         allOf:
@@ -4135,6 +4136,31 @@ components:
         clock_out_at: { type: string, format: date-time }
         worked_minutes: { type: integer }
         requires_review: { type: boolean }
+    TodayPlace:
+      type: object
+      description: "Tempat kerja hari ini untuk cek area kantor langsung di aplikasi (D76). Server tetap menentukan hasil akhir saat presensi."
+      required: [mode, locations]
+      properties:
+        mode:
+          type: string
+          enum: [onsite, wfa, field]
+          description: "onsite wajib di area kantor; wfa bebas lokasi; field boleh di luar area (dinas luar)"
+        locations:
+          type: array
+          items: { $ref: "#/components/schemas/PlaceOffice" }
+    PlaceOffice:
+      type: object
+      required: [id, name, latitude, longitude, radius_m, polygon]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        radius_m: { type: integer }
+        polygon:
+          type: array
+          description: "Kosong bila area berupa lingkaran radius"
+          items: { $ref: "#/components/schemas/GeoPoint" }
     TodayShift:
       type: object
       required: [name, start, end, work_day, holiday]

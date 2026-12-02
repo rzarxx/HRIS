@@ -1,5 +1,7 @@
 package id.albahjah.hris.face
 
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -247,6 +249,8 @@ fun FaceCamera(
                             gestureGeneration++
                         }
                     } else if (!hadGesture) {
+                        // Getar ringan sebagai tanda gerakan sudah terbaca (D76); analisis berjalan di luar main thread.
+                        previewView.post { previewView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
                         // Frame pertama saat kepala menoleh menjadi foto gerakan.
                         val generation = ++gestureGeneration
                         grab()?.let { bitmap ->
@@ -297,6 +301,10 @@ fun FaceCamera(
 
     LaunchedEffect(passed) {
         if (!passed) return@LaunchedEffect
+        // Verifikasi wajah lolos: getar konfirmasi sebelum foto diambil (D76).
+        previewView.performHapticFeedback(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY,
+        )
         // Detektor terpisah untuk foto hasil jepretan; wajah kecil ikut dicari agar orang kedua terlihat.
         val photoDetector = FaceDetection.getClient(
             FaceDetectorOptions.Builder()

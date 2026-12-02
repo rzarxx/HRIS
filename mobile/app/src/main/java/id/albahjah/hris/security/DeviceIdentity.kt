@@ -5,7 +5,12 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.google.android.play.core.integrity.IntegrityManagerFactory
 import com.google.android.play.core.integrity.IntegrityTokenRequest
+import com.google.android.play.core.integrity.StandardIntegrityManager.PrepareIntegrityTokenRequest
+import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenProvider
+import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenRequest
 import id.albahjah.hris.BuildConfig
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -47,13 +52,45 @@ class DeviceIdentity(private val context: Context) {
         DeviceProof.sign(priv, requestHash)
     }.getOrNull()
 
+    // Penyedia token Play Integrity Standard yang sudah dipanaskan; dipakai ulang antar-presensi (D76).
+    private val providerLock = Mutex()
+    private var provider: StandardIntegrityTokenProvider? = null
+
+    private suspend fun standardProvider(projectNumber: Long, fresh: Boolean = false): StandardIntegrityTokenProvider =
+        providerLock.withLock {
+            if (fresh) provider = null
+            provider ?: IntegrityManagerFactory.createStandard(context)
+                .prepareIntegrityToken(PrepareIntegrityTokenRequest.builder().setCloudProjectNumber(projectNumber).build())
+                .await()
+                .also { provider = it }
+        }
+
     /**
-     * Meminta token Play Integrity yang diikat ke [requestHash].
+     * Memanaskan Play Integrity Standard lebih awal (saat Beranda dibuka atau kamera disiapkan), agar token
+     * saat presensi keluar dalam hitungan ratusan milidetik, bukan beberapa detik (D76). Gagal diabaikan.
+     */
+    suspend fun warmUpIntegrity() {
+        val projectNumber = BuildConfig.PLAY_CLOUD_PROJECT_NUMBER
+        if (projectNumber <= 0L) return
+        runCatching { standardProvider(projectNumber) }
+    }
+
+    /**
+     * Meminta token Play Integrity yang diikat ke [requestHash]: API Standard lebih dulu (penyedia dipanaskan
+     * ulang sekali bila kedaluwarsa), lalu API classic sebagai cadangan. Server menerima keduanya.
      * Mengembalikan null bila project number belum dikonfigurasi atau layanan Play tidak tersedia di perangkat.
      */
     suspend fun requestIntegrityToken(requestHash: String): String? {
         val projectNumber = BuildConfig.PLAY_CLOUD_PROJECT_NUMBER
         if (projectNumber <= 0L) return null
+        for (fresh in listOf(false, true)) {
+            runCatching {
+                standardProvider(projectNumber, fresh)
+                    .request(StandardIntegrityTokenRequest.builder().setRequestHash(requestHash).build())
+                    .await()
+                    .token()
+            }.getOrNull()?.let { return it }
+        }
         return runCatching {
             val manager = IntegrityManagerFactory.create(context)
             val req = IntegrityTokenRequest.builder()

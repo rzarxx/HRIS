@@ -2629,6 +2629,7 @@ export interface paths {
                         "application/json": {
                             data: components["schemas"]["AttendanceRecord"][];
                             meta: {
+                                today_place: components["schemas"]["TodayPlace"];
                                 /** @description Jadwal shift hari kerja saat ini untuk kartu Beranda (D75); null bila Pejuang belum punya shift. */
                                 today_shift: components["schemas"]["TodayShift"] | null;
                             };
@@ -7432,6 +7433,25 @@ export interface components {
             clock_out_at: string;
             worked_minutes: number;
             requires_review: boolean;
+        };
+        /** @description Tempat kerja hari ini untuk cek area kantor langsung di aplikasi (D76). Server tetap menentukan hasil akhir saat presensi. */
+        TodayPlace: {
+            /**
+             * @description onsite wajib di area kantor; wfa bebas lokasi; field boleh di luar area (dinas luar)
+             * @enum {string}
+             */
+            mode: "onsite" | "wfa" | "field";
+            locations: components["schemas"]["PlaceOffice"][];
+        };
+        PlaceOffice: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            latitude: number;
+            longitude: number;
+            radius_m: number;
+            /** @description Kosong bila area berupa lingkaran radius */
+            polygon: components["schemas"]["GeoPoint"][];
         };
         TodayShift: {
             name: string;

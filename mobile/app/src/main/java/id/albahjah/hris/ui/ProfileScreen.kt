@@ -92,6 +92,7 @@ fun ProfileContent(
     footer: String? = null,
     onChildren: () -> Unit = {},
     onMessage: (String) -> Unit = {},
+    onTour: () -> Unit = {},
 ) {
     StatusBarIcons(dark = true)
     val verified = me.deviceStatus == "approved" && me.faceEnrolled
@@ -180,6 +181,8 @@ fun ProfileContent(
             }
             ProfileGroup("Pengaturan") {
                 ProfileRow(FigmaIcons.Keyboard, "Ukuran huruf", onClick = onFontSize, trailing = fontSize.label)
+                RowDivider()
+                ProfileRow(FigmaIcons.StarThin, "Panduan fitur", onClick = onTour)
                 RowDivider()
                 ProfileRow(FigmaIcons.Setting, "Ganti kata sandi", onClick = onChangePassword, trailing = if (me.mustChangePassword) "Wajib" else null)
                 RowDivider()

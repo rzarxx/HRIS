@@ -36,6 +36,14 @@ class AppPrefs(context: Context) {
     var footer by mutableStateOf(prefs.getString(KEY_FOOTER, null))
         private set
 
+    /** Intro fitur hanya ditampilkan sekali per instalasi aplikasi. */
+    val hasSeenIntroduction: Boolean
+        get() = prefs.getBoolean(KEY_INTRO_SEEN, false)
+
+    fun markIntroductionSeen() {
+        prefs.edit().putBoolean(KEY_INTRO_SEEN, true).apply()
+    }
+
     fun updateFontSize(size: FontSize) {
         fontSize = size
         fontScale = size.scale
@@ -59,5 +67,6 @@ class AppPrefs(context: Context) {
         const val KEY_FONT = "font_scale"
         const val KEY_FOOTER = "footer"
         const val KEY_POPUP = "popup_closed_"
+        const val KEY_INTRO_SEEN = "introduction_seen_v1"
     }
 }

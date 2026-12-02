@@ -1216,11 +1216,20 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, meta]
                 properties:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/AttendanceRecord" }
+                  meta:
+                    type: object
+                    required: [today_shift]
+                    properties:
+                      today_shift:
+                        description: "Jadwal shift hari kerja saat ini untuk kartu Beranda (D75); null bila Pejuang belum punya shift."
+                        allOf:
+                          - $ref: "#/components/schemas/TodayShift"
+                        nullable: true
         "400": { $ref: "#/components/responses/ValidationFailed" }
   /v1/face/status:
     get:
@@ -4126,9 +4135,18 @@ components:
         clock_out_at: { type: string, format: date-time }
         worked_minutes: { type: integer }
         requires_review: { type: boolean }
+    TodayShift:
+      type: object
+      required: [name, start, end, work_day, holiday]
+      properties:
+        name: { type: string }
+        start: { type: string, description: "HH:MM WIB" }
+        end: { type: string, description: "HH:MM WIB" }
+        work_day: { type: boolean, description: "Hari ini termasuk hari kerja shift" }
+        holiday: { type: boolean }
     AttendanceRecord:
       type: object
-      required: [id, work_date, status, clock_in_at, clock_out_at, late_minutes, worked_minutes, work_mode, location_name, auto_clock_out]
+      required: [id, work_date, status, clock_in_at, clock_out_at, late_minutes, worked_minutes, work_mode, location_name, auto_clock_out, shift_start, shift_end]
       properties:
         id: { type: string, format: uuid }
         work_date: { type: string, format: date }
@@ -4140,6 +4158,8 @@ components:
         work_mode: { type: string, enum: [onsite, wfa, field] }
         location_name: { type: string, nullable: true }
         auto_clock_out: { type: boolean, description: "Presensi pulang ditutup sistem karena lupa absen pulang (D69)" }
+        shift_start: { type: string, nullable: true, description: "Jam mulai shift hari itu, HH:MM WIB; kosong bila tanpa shift (D75)" }
+        shift_end: { type: string, nullable: true, description: "Jam akhir shift hari itu, HH:MM WIB (D75)" }
     DeviceStatus:
       type: string
       enum: [pending, approved, revoked]

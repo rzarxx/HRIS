@@ -239,7 +239,27 @@ data class AttendanceRecord(
     @SerialName("work_mode") val workMode: String,
     @SerialName("location_name") val locationName: String? = null,
     @SerialName("auto_clock_out") val autoClockOut: Boolean = false,
+    @SerialName("shift_start") val shiftStart: String? = null,
+    @SerialName("shift_end") val shiftEnd: String? = null,
 )
+
+// schema: TodayShift
+/** Jadwal shift hari kerja saat ini, untuk kartu Beranda sebelum presensi masuk (D75). */
+@Serializable
+data class TodayShift(
+    @SerialName("name") val name: String,
+    @SerialName("start") val start: String,
+    @SerialName("end") val end: String,
+    @SerialName("work_day") val workDay: Boolean = true,
+    @SerialName("holiday") val holiday: Boolean = false,
+)
+
+@Serializable
+data class HistoryMeta(@SerialName("today_shift") val todayShift: TodayShift? = null)
+
+/** Riwayat presensi sendiri beserta jadwal shift hari ini. */
+@Serializable
+data class HistoryResponse(val data: List<AttendanceRecord>, val meta: HistoryMeta = HistoryMeta())
 
 // schema: LeaveBalance
 @Serializable

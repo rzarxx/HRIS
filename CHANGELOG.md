@@ -169,6 +169,17 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   Endpoint `GET /v1/admin/employees/import-template` dan `POST /v1/admin/employees/import`, audit `employee.imported`.
 
 ### Diubah
+- **Tampilan baru aplikasi Android (D75).** Mengikuti `docs/DESIGN.md`: latar mint, kartu kaca berbayangan, bar menu
+  melayang, geser antar-tab, efek tekan dan getar halus, placeholder berkilau saat memuat, sorotan "Belum pulang", nominal slip tersembunyi sampai diketuk, salin NIPY dan kontak, animasi kamera
+  wajah, dan layar perkenalan. Tombol presensi tetap ditekan, tidak digeser.
+  - Beranda baru: pita hijau berisi sapaan, kartu jadwal shift dengan tombol **Masuk** dan **Pulang** berdampingan
+    (cukup diketuk), kalimat sesuai keadaan (datang lebih awal, telat, waktunya pulang, pulang otomatis), dan garis
+    progres jam kerja.
+  - Carousel pembaruan di Beranda: versi baru aplikasi, slip ubar terbit, cuti disetujui atau ditolak, pengajuan
+    menunggu persetujuan atau dilanjutkan ke SDM, dan banner pengumuman.
+  - Grid layanan dengan ikon Font Awesome dalam kotak berbingkai; ikon dibundel di aplikasi, tanpa CDN.
+  - Riwayat presensi milik sendiri (`GET /v1/attendance`) menyertakan `shift_start`, `shift_end`, dan
+    `meta.today_shift` (jadwal shift hari ini).
 - **Pulang otomatis 3 jam setelah akhir shift (D74).** Presensi tanpa pulang kini ditutup sekitar 3 jam setelah
   jam pulang shift, tidak menunggu esok pagi. Jam yang dicatat tetap jam akhir shift, jadi ubar tidak berubah.
   - Pejuang yang lembur tetap bisa presensi pulang; jam aslinya menggantikan jam otomatis.

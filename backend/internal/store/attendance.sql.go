@@ -1367,9 +1367,11 @@ func (q *Queries) ListEmployeeShifts(ctx context.Context, employeeID uuid.UUID) 
 }
 
 const listMyAttendance = `-- name: ListMyAttendance :many
-SELECT a.id, a.work_date, a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.worked_minutes, a.work_mode, a.auto_clock_out, l.name AS location_name
+SELECT a.id, a.work_date, a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.worked_minutes, a.work_mode, a.auto_clock_out, l.name AS location_name,
+       COALESCE(to_char(sh.start_time, 'HH24:MI'), '')::text AS shift_start, COALESCE(to_char(sh.end_time, 'HH24:MI'), '')::text AS shift_end
 FROM attendances a
 LEFT JOIN office_locations l ON l.id = a.location_id
+LEFT JOIN shifts sh ON sh.id = a.shift_id
 WHERE a.employee_id = $1 AND a.work_date >= $2 AND a.work_date <= $3
 ORDER BY a.work_date DESC
 `
@@ -1391,6 +1393,8 @@ type ListMyAttendanceRow struct {
 	WorkMode      string
 	AutoClockOut  bool
 	LocationName  pgtype.Text
+	ShiftStart    string
+	ShiftEnd      string
 }
 
 func (q *Queries) ListMyAttendance(ctx context.Context, arg ListMyAttendanceParams) ([]ListMyAttendanceRow, error) {
@@ -1413,6 +1417,8 @@ func (q *Queries) ListMyAttendance(ctx context.Context, arg ListMyAttendancePara
 			&i.WorkMode,
 			&i.AutoClockOut,
 			&i.LocationName,
+			&i.ShiftStart,
+			&i.ShiftEnd,
 		); err != nil {
 			return nil, err
 		}

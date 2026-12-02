@@ -1,6 +1,11 @@
 package id.albahjah.hris.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +26,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -41,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -54,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -172,18 +181,21 @@ suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
 // Tab Pengajuan
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun RequestsContent(ui: RequestsUi, now: ZonedDateTime, modifier: Modifier = Modifier) {
     val d = ui.data
     val view = if (ui.canApprove) ui.view else RequestsView.Mine
-    Box(modifier.fillMaxSize().background(Hc.Canvas)) {
-        RefreshBox(refreshing = d.refreshing && d.leaves != null, onRefresh = ui.onRefresh, modifier = Modifier.fillMaxSize()) {
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Column(modifier.fillMaxSize().ambientCanvas().nestedScroll(scrollBehavior.nestedScrollConnection)) {
+        CollapsingGlassHeader("Pengajuan", scrollBehavior)
+        RefreshBox(refreshing = d.refreshing && d.leaves != null, onRefresh = ui.onRefresh, modifier = Modifier.weight(1f)) {
             LazyColumn(
-                Modifier.fillMaxSize().statusBarsPadding(),
+                Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentSpace(20.dp)),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                item(key = "judul") { PageHeader("Pengajuan", "Cuti dan izin, serta persetujuannya.", ContentWidth) }
+                item(key = "subjudul") { Text("Cuti dan izin, serta persetujuannya.", style = figmaText(13, color = Hc.InkSoft), modifier = ContentWidth.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) }
                 item(key = "hak_cuti") {
                     Column(ContentWidth) { BalanceCard(d.types, now.toLocalDate(), ui.onNew) }
                 }
@@ -212,7 +224,9 @@ fun RequestsContent(ui: RequestsUi, now: ZonedDateTime, modifier: Modifier = Mod
                             }
                             else -> {
                                 item(key = "judul-saya") { SectionTitle("Riwayat pengajuan", "${leaves.size} pengajuan", ContentWidth) }
-                                items(leaves, key = { it.id }) { LeaveCard(it, now, { ui.onOpen(it) }, ContentWidth) }
+                                itemsIndexed(leaves, key = { _, leave -> leave.id }) { index, leave ->
+                                    StaggeredReveal(index) { LeaveCard(leave, now, { ui.onOpen(leave) }, ContentWidth) }
+                                }
                             }
                         }
                     }
@@ -228,8 +242,10 @@ fun RequestsContent(ui: RequestsUi, now: ZonedDateTime, modifier: Modifier = Mod
                             }
                             else -> {
                                 item(key = "judul-antrean") { SectionTitle("Menunggu keputusan Anda", "Terlama di atas", ContentWidth) }
-                                items(pending.sortedBy { it.createdAt }, key = { it.id }) { a ->
-                                    ApprovalCard(a, now, onDecide = { approve -> ui.onDecide(Decision(a, approve)) }, modifier = ContentWidth)
+                                itemsIndexed(pending.sortedBy { it.createdAt }, key = { _, item -> item.id }) { index, a ->
+                                    StaggeredReveal(index) {
+                                        ApprovalCard(a, now, onDecide = { approve -> ui.onDecide(Decision(a, approve)) }, modifier = ContentWidth)
+                                    }
                                 }
                             }
                         }
@@ -254,12 +270,16 @@ private fun SectionTitle(title: String, subtitle: String, modifier: Modifier) {
 
 @Composable
 private fun EmptyCard(title: String, body: String, modifier: Modifier, done: Boolean = false) {
+    val transition = rememberInfiniteTransition(label = "ikon kosong")
+    val offset by transition.animateFloat(-4f, 4f, infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "mengambang")
     Column(
         modifier.fillMaxWidth().softShadow().clip(CardShape).background(Hc.Surface).padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SoftIconTile(if (done) Icons.Filled.Check else FigmaIcons.NavNote, 64.dp)
+        Box(Modifier.graphicsLayer { translationY = offset * density }) {
+            SoftIconTile(if (done) Icons.Filled.Check else FigmaIcons.NavNote, 64.dp)
+        }
         Text(title, style = figmaText(16, FontWeight.SemiBold), textAlign = TextAlign.Center)
         Text(body, style = figmaText(13, color = Fg.TextSecondary, lineHeight = 1.4f), textAlign = TextAlign.Center)
     }
@@ -281,8 +301,10 @@ private fun BalanceCard(types: List<LeaveType>?, today: LocalDate, onNew: () -> 
             }
             balanced.isNotEmpty() -> balanced.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { BalanceTile(it, Modifier.weight(1f).fillMaxHeight()) }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                    row.forEach { type ->
+                        val tileModifier = if (row.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f)
+                        BalanceTile(type, tileModifier.fillMaxHeight())
+                    }
                 }
             }
         }
@@ -341,7 +363,7 @@ private fun SwitchItem(label: String, count: Int?, selected: Boolean, modifier: 
             .heightIn(min = 44.dp)
             .then(if (selected) Modifier.softShadow(RoundedCornerShape(100.dp), 4.dp) else Modifier)
             .clip(RoundedCornerShape(100.dp))
-            .background(if (selected) Hc.Surface else Color.Transparent)
+                    .background(if (selected) Color.White.copy(alpha = 0.84f) else Color.Transparent)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
@@ -800,7 +822,12 @@ fun LeaveFormSheet(controller: RequestsController, today: LocalDate, onDismiss: 
         scope.launch { sheet.hide() }.invokeOnCompletion { then() }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Color.White) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheet,
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        containerColor = Color.White.copy(alpha = 0.92f),
+    ) {
         LeaveFormContent(
             form = form,
             types = types,
@@ -977,7 +1004,12 @@ fun DecisionSheet(controller: RequestsController, decision: Decision, onSwitch: 
         steps = attempt { controller.steps(id) }.getOrDefault(emptyList())
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Color.White) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheet,
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+        containerColor = Color.White.copy(alpha = 0.92f),
+    ) {
         DecisionContent(
             decision = decision,
             note = note,

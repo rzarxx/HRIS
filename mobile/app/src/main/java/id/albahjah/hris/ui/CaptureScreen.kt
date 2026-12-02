@@ -51,6 +51,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +71,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -338,12 +346,17 @@ fun ProgressContent(title: String, heading: String, body: String, onClose: (() -
 fun ResultContent(outcome: ClockOutcome, at: ZonedDateTime, onClose: () -> Unit) {
     StatusBarIcons(dark = true)
     val haptic = rememberConfirmHaptic()
-    LaunchedEffect(outcome) { haptic() }
+    val burst = remember(outcome) { Animatable(0.55f) }
+    LaunchedEffect(outcome) {
+        burst.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 320f))
+        haptic()
+    }
     CenterMessage(
         title = outcome.title,
         body = outcome.detail,
         icon = if (outcome.needsReview) Icons.Filled.Info else Icons.Filled.CheckCircle,
         tone = if (outcome.needsReview) Tone.Warning else Tone.Success,
+        iconScale = burst.value,
         extra = {
             StatusChip("Pukul ${wibTime(at.toInstant().toString())} WIB", Tone.Neutral)
             if (outcome.needsReview) {
@@ -389,8 +402,8 @@ enum class CameraPhase(val color: Color) {
 
 /**
  * Lapisan di atas pratinjau kamera: bingkai oval, judul, dan instruksi. Oval hijau saat wajah pas;
- * [progress] (0 sampai 1) digambar sebagai cincin di luar oval selama posisi ditahan. Tanpa animasi
- * tambahan agar ringan di HP kelas bawah: cincin cukup mengikuti frame kamera.
+ * [progress] (0 sampai 1) digambar sebagai cincin di luar oval selama posisi ditahan. Garis pindai
+ * ringan hanya berjalan saat wajah sudah pas di bingkai.
  */
 @Composable
 fun CameraOverlay(
@@ -403,6 +416,8 @@ fun CameraOverlay(
     lowLight: Boolean = false,
 ) {
     StatusBarIcons(dark = lowLight)
+    val scan = rememberInfiniteTransition(label = "pemindai wajah")
+    val scanY by scan.animateFloat(0.12f, 0.88f, infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "garis pindai")
     // Saat cahaya kurang, sekitar oval dibuat putih penuh agar layar menerangi wajah (D55).
     val onScrim = if (lowLight) Hc.Ink else Color.White
     Box(Modifier.fillMaxSize()) {
@@ -417,6 +432,27 @@ fun CameraOverlay(
             }
             drawPath(scrim, if (lowLight) Color.White else Color(0xB3000000))
             drawOval(phase.color, oval.topLeft, oval.size, style = Stroke(width = 4.dp.toPx()))
+            val cornerLength = 22.dp.toPx()
+            val corners = listOf(
+                Triple(Offset(oval.left, oval.top), Offset(1f, 0f), Offset(0f, 1f)),
+                Triple(Offset(oval.right, oval.top), Offset(-1f, 0f), Offset(0f, 1f)),
+                Triple(Offset(oval.left, oval.bottom), Offset(1f, 0f), Offset(0f, -1f)),
+                Triple(Offset(oval.right, oval.bottom), Offset(-1f, 0f), Offset(0f, -1f)),
+            )
+            corners.forEach { (origin, horizontal, vertical) ->
+                drawLine(phase.color, origin, origin + horizontal * cornerLength, strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(phase.color, origin, origin + vertical * cornerLength, strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
+            }
+            if (phase == CameraPhase.Aligned || phase == CameraPhase.Capturing) {
+                val y = oval.top + oval.height * scanY
+                drawLine(
+                    brush = Brush.horizontalGradient(listOf(Color.Transparent, Hc.BrandBright.copy(alpha = 0.82f), Color.Transparent)),
+                    start = Offset(oval.left + oval.width * 0.12f, y),
+                    end = Offset(oval.right - oval.width * 0.12f, y),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
             val sweep = 360f * progress.coerceIn(0f, 1f)
             if (sweep > 0f) {
                 val ring = oval.inflate(9.dp.toPx())

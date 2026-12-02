@@ -2628,6 +2628,10 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: components["schemas"]["AttendanceRecord"][];
+                            meta: {
+                                /** @description Jadwal shift hari kerja saat ini untuk kartu Beranda (D75); null bila Pejuang belum punya shift. */
+                                today_shift: components["schemas"]["TodayShift"] | null;
+                            };
                         };
                     };
                 };
@@ -7429,6 +7433,16 @@ export interface components {
             worked_minutes: number;
             requires_review: boolean;
         };
+        TodayShift: {
+            name: string;
+            /** @description HH:MM WIB */
+            start: string;
+            /** @description HH:MM WIB */
+            end: string;
+            /** @description Hari ini termasuk hari kerja shift */
+            work_day: boolean;
+            holiday: boolean;
+        };
         AttendanceRecord: {
             /** Format: uuid */
             id: string;
@@ -7448,6 +7462,10 @@ export interface components {
             location_name: string | null;
             /** @description Presensi pulang ditutup sistem karena lupa absen pulang (D69) */
             auto_clock_out: boolean;
+            /** @description Jam mulai shift hari itu, HH:MM WIB; kosong bila tanpa shift (D75) */
+            shift_start: string | null;
+            /** @description Jam akhir shift hari itu, HH:MM WIB (D75) */
+            shift_end: string | null;
         };
         /** @enum {string} */
         DeviceStatus: "pending" | "approved" | "revoked";

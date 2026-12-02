@@ -3,6 +3,10 @@ package id.albahjah.hris
 import id.albahjah.hris.data.Payslip
 import id.albahjah.hris.data.PayslipItem
 import id.albahjah.hris.ui.dateRangeLabel
+import id.albahjah.hris.data.AttendanceRecord
+import id.albahjah.hris.ui.Tone
+import id.albahjah.hris.ui.todayMessage
+import id.albahjah.hris.ui.workProgress
 import id.albahjah.hris.ui.payslipFileName
 import id.albahjah.hris.ui.payslipItemLabel
 import id.albahjah.hris.ui.periodName
@@ -914,5 +918,57 @@ class ZoomTest {
         z.toggle(androidx.compose.ui.geometry.Offset(100f, 100f))
         assertEquals(1f, z.scale, 0.001f)
         assertFalse(z.zoomed)
+    }
+}
+
+class TodayMessageTest {
+    private val wib = java.time.ZoneId.of("Asia/Jakarta")
+    private fun at(h: Int, m: Int) = java.time.ZonedDateTime.of(2026, 12, 1, h, m, 0, 0, wib)
+    private fun record(
+        clockIn: String? = null,
+        clockOut: String? = null,
+        late: Int = 0,
+        auto: Boolean = false,
+        status: String = "present",
+    ) = AttendanceRecord(
+        id = "a", workDate = "2026-12-01", status = status, clockInAt = clockIn, clockOutAt = clockOut,
+        lateMinutes = late, workMode = "onsite", autoClockOut = auto, shiftStart = "08:00", shiftEnd = "17:00",
+    )
+
+    @Test
+    fun beforeClockInInvitesToStart() {
+        val m = todayMessage("Rizal", null, at(7, 0))
+        assertEquals("Siap memulai hari, Rizal?", m.title)
+        assertEquals(Tone.Info, m.tone)
+    }
+
+    @Test
+    fun earlyOnTimeAndLate() {
+        assertEquals("Anda datang 15 menit lebih awal", todayMessage("A", record("2026-12-01T00:45:00Z"), at(9, 0)).title)
+        assertEquals("Anda datang tepat waktu", todayMessage("A", record("2026-12-01T00:58:00Z"), at(9, 0)).title)
+        val late = todayMessage("A", record("2026-12-01T01:20:00Z", late = 20), at(9, 0))
+        assertEquals(Tone.Warning, late.tone)
+        assertTrue(late.title.startsWith("Anda masuk telat"))
+    }
+
+    @Test
+    fun pastShiftEndReminds() {
+        assertEquals("Waktunya pulang, A", todayMessage("A", record("2026-12-01T01:00:00Z"), at(17, 5)).title)
+    }
+
+    @Test
+    fun autoClockOutAndDone() {
+        val auto = todayMessage("A", record("2026-12-01T01:00:00Z", "2026-12-01T10:00:00Z", auto = true), at(21, 0))
+        assertTrue(auto.title.startsWith("Pulang otomatis tercatat"))
+        assertEquals(Tone.Warning, auto.tone)
+        assertEquals("Terima kasih atas kerja hari ini", todayMessage("A", record("2026-12-01T01:00:00Z", "2026-12-01T10:00:00Z"), at(17, 30)).title)
+        assertEquals("Selamat beristirahat, A", todayMessage("A", record(status = "leave"), at(9, 0)).title)
+    }
+
+    @Test
+    fun progressFollowsShift() {
+        assertEquals(0f, workProgress(null, at(9, 0)), 0.001f)
+        assertEquals(0.5f, workProgress(record("2026-12-01T01:00:00Z"), at(12, 30)), 0.02f)
+        assertEquals(1f, workProgress(record("2026-12-01T01:00:00Z", "2026-12-01T10:00:00Z"), at(17, 0)), 0.001f)
     }
 }

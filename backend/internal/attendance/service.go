@@ -386,6 +386,8 @@ type attempt struct {
 	approvedAt pgtype.Timestamptz
 	// livenessAction adalah gerakan yang diminta challenge ini.
 	livenessAction string
+	// times mencatat lama tahap presensi untuk log (D76); nil di jalur lain.
+	times *stageTimes
 }
 
 func (a attempt) params(outcome, reason string) (store.InsertAttendanceAttemptParams, error) {
@@ -465,7 +467,9 @@ func (s *Service) verify(ctx context.Context, a *attempt, deviceHeader string, i
 		a.flags = append(a.flags, flagIntegrityFailed)
 		return s.reject(ctx, *a, flagIntegrityFailed, errBlocked())
 	}
+	started := time.Now()
 	softFlags, reasonCode, ok := s.verifyDeviceIntegrity(ctx, device, hash, in.IntegrityToken, in.DeviceProof, in.AttestationChain, true)
+	a.times.mark("integrity", started)
 	if !ok {
 		a.flags = append(a.flags, reasonCode)
 		return s.reject(ctx, *a, reasonCode, errBlocked())
@@ -576,7 +580,8 @@ func (s *Service) ClockIn(ctx context.Context, p auth.Principal, ip *netip.Addr,
 	if err != nil {
 		return ClockInResult{}, err
 	}
-	a := attempt{p: p, ip: ip, purpose: PurposeClockIn, point: parsed.point}
+	a := attempt{p: p, ip: ip, purpose: PurposeClockIn, point: parsed.point, times: newStageTimes()}
+	defer a.times.log(ctx, PurposeClockIn)
 	if err := s.verify(ctx, &a, deviceHeader, in, parsed); err != nil {
 		return ClockInResult{}, err
 	}
@@ -609,7 +614,9 @@ func (s *Service) ClockIn(ctx context.Context, p auth.Principal, ip *netip.Addr,
 	if err != nil {
 		return ClockInResult{}, err
 	}
+	faceStarted := time.Now()
 	faces, err := s.checkFace(ctx, &a, in)
+	a.times.mark("face", faceStarted)
 	if err != nil {
 		return ClockInResult{}, err
 	}
@@ -713,7 +720,8 @@ func (s *Service) ClockOut(ctx context.Context, p auth.Principal, ip *netip.Addr
 	if err != nil {
 		return ClockOutResult{}, err
 	}
-	a := attempt{p: p, ip: ip, purpose: PurposeClockOut, point: parsed.point}
+	a := attempt{p: p, ip: ip, purpose: PurposeClockOut, point: parsed.point, times: newStageTimes()}
+	defer a.times.log(ctx, PurposeClockOut)
 	if err := s.verify(ctx, &a, deviceHeader, in, parsed); err != nil {
 		return ClockOutResult{}, err
 	}
@@ -765,7 +773,9 @@ func (s *Service) ClockOut(ctx context.Context, p auth.Principal, ip *netip.Addr
 	if workMode == WorkModeOnsite {
 		workMode = where.workMode
 	}
+	faceStarted := time.Now()
 	faces, err := s.checkFace(ctx, &a, in)
+	a.times.mark("face", faceStarted)
 	if err != nil {
 		return ClockOutResult{}, err
 	}
@@ -987,7 +997,11 @@ func (h *Handler) Mine(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.DataMeta(w, rows, map[string]any{"today_shift": shift})
+	place, err := h.svc.TodayPlace(r.Context(), p, shift)
+	if err != nil {
+		return err
+	}
+	return httpx.DataMeta(w, rows, map[string]any{"today_shift": shift, "today_place": place})
 }
 
 // nonEmpty mengubah string kosong menjadi nil untuk kolom opsional di JSON.

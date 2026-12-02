@@ -1,5 +1,9 @@
 package id.albahjah.hris.ui
 
+import id.albahjah.hris.location.AreaStatus
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.RepeatMode
@@ -31,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -119,6 +124,9 @@ fun HomeContent(
     onPersonalData: () -> Unit = {},
     onChildren: () -> Unit = {},
     onChangePassword: () -> Unit = {},
+    /** Status area kantor dari posisi terakhir (D76); null bila tidak perlu ditampilkan. */
+    area: AreaStatus? = null,
+    onRequestLocation: () -> Unit = {},
 ) {
     // Pita hijau tua di bawah status bar, jadi ikon status bar dibuat terang.
     StatusBarIcons(dark = false)
@@ -154,8 +162,12 @@ fun HomeContent(
         }
     }
 
+    // Panduan fitur (D76) menyorot bagian Beranda dan bisa menggulirnya.
+    val tour = LocalTourTargets.current
+    val scroll = rememberScrollState()
+    if (tour != null) tour.scrollBy = { dy -> scroll.animateScrollBy(dy) }
     Column(
-        Modifier.fillMaxSize().background(Hc.Canvas).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().background(Hc.Canvas).verticalScroll(scroll),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Pita hijau berisi sapaan dan lonceng; kartu shift menumpang di bagian bawahnya.
@@ -172,7 +184,7 @@ fun HomeContent(
                 }
                 val bellCount = updates.size
                 // Lencana di luar potongan kotak lonceng agar tidak terpotong.
-                Box(Modifier.semantics(mergeDescendants = true) { contentDescription = if (bellCount > 0) "Pembaruan, $bellCount baru" else "Pembaruan" }) {
+                Box(Modifier.tourTarget(tour, TourKeys.Bell, corner = 13.dp, pad = 6.dp).semantics(mergeDescendants = true) { contentDescription = if (bellCount > 0) "Pembaruan, $bellCount baru" else "Pembaruan" }) {
                     FaBox(
                         Fa.Bell, Color.White, size = 44.dp, background = Color.White.copy(alpha = 0.14f), border = Color.White.copy(alpha = 0.32f),
                         modifier = Modifier.clip(RoundedCornerShape(13.dp))
@@ -187,7 +199,7 @@ fun HomeContent(
             ContentWidth.fillMaxWidth().offset(y = (-58).dp).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ShiftCard(me, today, todayShift, now, onCapture)
+            Box(Modifier.tourTarget(tour, TourKeys.Shift)) { ShiftCard(me, today, todayShift, now, onCapture, area, onRequestLocation) }
 
             if (crash != null) CrashNotice(crash, onCopyCrash, onDismissCrash)
             if (offlineSince != null) {
@@ -214,7 +226,7 @@ fun HomeContent(
             // Carousel pembaruan seperti banner di aplikasi HRIS umumnya; lebih dari satu bisa digeser (D73).
             NotificationStack(updates)
 
-            FigmaCard(top = 18.dp, bottom = 18.dp, gap = 16.dp) {
+            FigmaCard(Modifier.tourTarget(tour, TourKeys.Services), top = 18.dp, bottom = 18.dp, gap = 16.dp) {
                 Text("Layanan", style = figmaText(16, FontWeight.Bold))
                 val services = buildList {
                     add(Service(Fa.CalendarDays, Color(0xFF0F766E), "Riwayat presensi", 0, onHistory))
@@ -326,7 +338,15 @@ fun shiftHours(today: AttendanceRecord?, todayShift: TodayShift?): String? {
  * tombol Masuk dan Pulang berdampingan. Tombol yang sedang berlaku berwarna hijau dan cukup diketuk.
  */
 @Composable
-private fun ShiftCard(me: Me, today: AttendanceRecord?, todayShift: TodayShift?, now: ZonedDateTime, onCapture: (String) -> Unit) {
+private fun ShiftCard(
+    me: Me,
+    today: AttendanceRecord?,
+    todayShift: TodayShift?,
+    now: ZonedDateTime,
+    onCapture: (String) -> Unit,
+    area: AreaStatus? = null,
+    onRequestLocation: () -> Unit = {},
+) {
     val action = clockAction(me, today)
     val message = todayMessage(titleCaseName(me.fullName).substringBefore(" "), today, now)
     val hours = shiftHours(today, todayShift)
@@ -377,6 +397,8 @@ private fun ShiftCard(me: Me, today: AttendanceRecord?, todayShift: TodayShift?,
                 }
             }
 
+            // Cek area hanya berguna sebelum presensi hari ini selesai.
+            if (area != null && action.purpose != null && action.purpose != PURPOSE_FACE_ENROLL) AreaChip(area, onRequestLocation)
             ClockPair(action, today, onCapture)
 
             if (clockedIn) {
@@ -391,6 +413,50 @@ private fun ShiftCard(me: Me, today: AttendanceRecord?, todayShift: TodayShift?,
             if (action.note != null && today?.autoClockOut != true) {
                 Text(action.note, style = figmaText(12, FontWeight.Medium, if (action.purpose != null) Hc.BrandDeep else Hc.InkSoft, lineHeight = 1.4f), textAlign = TextAlign.Center)
             }
+        }
+    }
+}
+
+/** Teks, nada, dan glyph chip area kantor (D76). */
+fun areaLook(area: AreaStatus): Triple<String, Tone, String> = when (area) {
+    AreaStatus.Checking -> Triple("Mengecek lokasi Anda…", Tone.Neutral, Fa.LocationDot)
+    AreaStatus.NoPermission -> Triple("Izinkan lokasi untuk cek area kantor", Tone.Info, Fa.LocationDot)
+    AreaStatus.Unavailable -> Triple("Lokasi belum terbaca. Nyalakan GPS.", Tone.Warning, Fa.LocationDot)
+    AreaStatus.Anywhere -> Triple("WFA hari ini: bebas lokasi", Tone.Info, Fa.House)
+    is AreaStatus.Inside -> Triple("Di area ${area.office}", Tone.Success, Fa.CircleCheck)
+    is AreaStatus.Outside -> if (area.fieldAllowed) {
+        Triple("Di luar area, tercatat dinas luar", Tone.Info, Fa.Briefcase)
+    } else {
+        Triple("Di luar area · ${distanceText(area.distanceM)} dari ${area.office}", Tone.Warning, Fa.LocationDot)
+    }
+}
+
+private fun distanceText(m: Int): String = if (m >= 1000) "%.1f km".format(java.util.Locale("id"), m / 1000.0) else "$m m"
+
+/**
+ * Chip status area kantor di kartu shift: hijau di dalam area, kuning di luar, biru untuk WFA atau dinas luar.
+ * Berganti dengan animasi dan bergetar ringan saat Pejuang masuk ke area (D76).
+ */
+@Composable
+private fun AreaChip(area: AreaStatus, onRequestLocation: () -> Unit) {
+    val view = LocalView.current
+    var wasInside by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(area is AreaStatus.Inside) {
+        val inside = area is AreaStatus.Inside
+        if (inside && wasInside == false) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        if (area is AreaStatus.Inside || area is AreaStatus.Outside) wasInside = inside
+    }
+    androidx.compose.animation.AnimatedContent(targetState = area, label = "status area") { shown ->
+        val (text, tone, glyph) = areaLook(shown)
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(tone.container)
+                .then(if (shown == AreaStatus.NoPermission) Modifier.clickable(onClickLabel = "Izinkan lokasi", onClick = onRequestLocation) else Modifier)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            if (shown == AreaStatus.Checking) PulsingStatusDot() else FaGlyph(glyph, tone.content, 13.dp)
+            Text(text, style = figmaText(12, FontWeight.SemiBold, tone.content), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

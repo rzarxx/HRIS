@@ -44,6 +44,19 @@ class AppPrefs(context: Context) {
         prefs.edit().putBoolean(KEY_INTRO_SEEN, true).apply()
     }
 
+    /** Panduan fitur Beranda setelah login pertama (D76); bisa diulang dari Profil. */
+    var showHomeTour by mutableStateOf(!prefs.getBoolean(KEY_HOME_TOUR_SEEN, false))
+        private set
+
+    fun finishHomeTour() {
+        showHomeTour = false
+        prefs.edit().putBoolean(KEY_HOME_TOUR_SEEN, true).apply()
+    }
+
+    fun replayHomeTour() {
+        showHomeTour = true
+    }
+
     fun updateFontSize(size: FontSize) {
         fontSize = size
         fontScale = size.scale
@@ -68,5 +81,6 @@ class AppPrefs(context: Context) {
         const val KEY_FOOTER = "footer"
         const val KEY_POPUP = "popup_closed_"
         const val KEY_INTRO_SEEN = "introduction_seen_v1"
+        const val KEY_HOME_TOUR_SEEN = "home_tour_seen_v1"
     }
 }

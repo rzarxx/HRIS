@@ -128,6 +128,8 @@ fun GlassBottomBar(
     pageProgress: Float = selected.ordinal.toFloat(),
     onScrubDelta: (Float) -> Unit = {},
     onScrubEnd: () -> Unit = {},
+    /** Modifier untuk pil bar itu sendiri (tanpa ruang tepi), mis. sasaran panduan fitur (D76). */
+    barModifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(BarHeight / 2)
     // Renderer pratinjau dan Paparazzi tidak mendukung RenderEffect; pakai tint pengganti di sana.
@@ -140,7 +142,7 @@ fun GlassBottomBar(
         contentAlignment = Alignment.Center,
     ) {
         BoxWithConstraints(
-            Modifier
+            barModifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .height(BarHeight)

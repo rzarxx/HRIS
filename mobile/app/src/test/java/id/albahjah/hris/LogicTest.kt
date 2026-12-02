@@ -972,3 +972,46 @@ class TodayMessageTest {
         assertEquals(1f, workProgress(record("2026-12-01T01:00:00Z", "2026-12-01T10:00:00Z"), at(17, 0)), 0.001f)
     }
 }
+
+class AreaCheckTest {
+    private val office = id.albahjah.hris.data.PlaceOffice("o1", "Kantor Pusat", -6.7063, 108.5570, 100)
+    private fun place(mode: String = "onsite") = id.albahjah.hris.data.TodayPlace(mode, listOf(office))
+
+    @Test
+    fun insideRadius() {
+        assertEquals(id.albahjah.hris.location.AreaStatus.Inside("Kantor Pusat"), id.albahjah.hris.location.areaStatus(place(), -6.7065, 108.5571))
+    }
+
+    @Test
+    fun outsideShowsDistanceToEdge() {
+        // Sekitar 0,005 derajat lintang = ~556 m dari pusat, jadi ~456 m dari tepi radius 100 m.
+        val status = id.albahjah.hris.location.areaStatus(place(), -6.7113, 108.5570) as id.albahjah.hris.location.AreaStatus.Outside
+        assertTrue(status.distanceM in 440..470)
+        assertFalse(status.fieldAllowed)
+    }
+
+    @Test
+    fun wfaAndFieldModes() {
+        assertEquals(id.albahjah.hris.location.AreaStatus.Anywhere, id.albahjah.hris.location.areaStatus(place("wfa"), 0.0, 0.0))
+        val field = id.albahjah.hris.location.areaStatus(place("field"), -6.7113, 108.5570) as id.albahjah.hris.location.AreaStatus.Outside
+        assertTrue(field.fieldAllowed)
+    }
+
+    @Test
+    fun polygonArea() {
+        val square = office.copy(
+            polygon = listOf(
+                id.albahjah.hris.data.GeoPoint(-6.70, 108.55), id.albahjah.hris.data.GeoPoint(-6.70, 108.56),
+                id.albahjah.hris.data.GeoPoint(-6.71, 108.56), id.albahjah.hris.data.GeoPoint(-6.71, 108.55),
+            ),
+        )
+        val p = id.albahjah.hris.data.TodayPlace("onsite", listOf(square))
+        assertTrue(id.albahjah.hris.location.areaStatus(p, -6.705, 108.555) is id.albahjah.hris.location.AreaStatus.Inside)
+        assertTrue(id.albahjah.hris.location.areaStatus(p, -6.72, 108.555) is id.albahjah.hris.location.AreaStatus.Outside)
+    }
+
+    @Test
+    fun noOfficesHidesChip() {
+        assertEquals(null, id.albahjah.hris.location.areaStatus(id.albahjah.hris.data.TodayPlace("onsite", emptyList()), 0.0, 0.0))
+    }
+}

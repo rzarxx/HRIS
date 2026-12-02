@@ -37,6 +37,12 @@ import id.albahjah.hris.data.Me
 import id.albahjah.hris.data.MyAnnouncement
 import id.albahjah.hris.data.Ref
 import id.albahjah.hris.data.TodayShift
+import id.albahjah.hris.location.AreaStatus
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import id.albahjah.hris.ui.FeatureTour
+import id.albahjah.hris.ui.LocalTourTargets
+import id.albahjah.hris.ui.TourTargets
 import id.albahjah.hris.ui.AnnouncementDetailContent
 import id.albahjah.hris.ui.AnnouncementListContent
 import id.albahjah.hris.ui.AnnouncementPopupContent
@@ -268,6 +274,16 @@ class ScreenshotTest {
         HomeContent(
             me = me, today = today, now = now, refreshing = false, crash = null, todayShift = shift,
             onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
+            area = AreaStatus.Inside("Kantor Pusat Cirebon"),
+        )
+    }
+
+    @Test
+    fun homeOutsideArea() = shot {
+        HomeContent(
+            me = me, today = null, now = now.withHour(7), refreshing = false, crash = null, todayShift = shift,
+            onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
+            area = AreaStatus.Outside("Kantor Pusat Cirebon", 240, fieldAllowed = false),
         )
     }
 
@@ -305,7 +321,12 @@ class ScreenshotTest {
     fun permissionDenied() = shot { PermissionContent(denied = true, onRequest = {}, onOpenSettings = {}, onCancel = {}) }
 
     @Test
-    fun sending() = shot { ProgressContent("Presensi masuk", "Memverifikasi wajah", "Mengirim foto dan lokasi. Jangan tutup aplikasi.", null) }
+    fun sending() = shot {
+        ProgressContent(
+            "Presensi masuk", "Memverifikasi wajah", "Memeriksa keamanan HP dan mencocokkan wajah. Sebentar lagi selesai.", null,
+            stages = listOf("Foto wajah", "Lokasi", "Verifikasi"), stage = 2,
+        )
+    }
 
     private fun cameraShot(state: LivenessState, lowLight: Boolean = false) = shot {
         val message = cameraMessage(state, shots = 1, taken = 0)
@@ -384,6 +405,46 @@ class ScreenshotTest {
 
     @Test
     fun tabHome() = tabs(MainTab.Home)
+
+    /** Panduan fitur setelah login (D76): sambutan dan sorotan kartu shift. */
+    @Test
+    fun homeTourWelcome() = tourShot(0)
+
+    @Test
+    fun homeTourShift() = tourShot(1)
+
+    @Test
+    fun homeTourBell() = tourShot(2)
+
+    @Test
+    fun homeTourServices() = tourShot(3)
+
+    /** Langkah menu bawah memakai MainTabs karena bar menu ada di sana. */
+    @Test
+    fun homeTourNav() = shot {
+        Box(Modifier.fillMaxSize()) {
+            MainTabs(
+                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null, todayShift = shift,
+                onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onRefresh = {}, onPersonalData = {}, onChangePassword = {}, onLogout = {},
+                requests = RequestsUi(data = requestsData),
+                showTour = true, tourStartStep = 4,
+            )
+        }
+    }
+
+    private fun tourShot(step: Int) = shot {
+        val targets = remember { TourTargets() }
+        CompositionLocalProvider(LocalTourTargets provides targets) {
+            Box(Modifier.fillMaxSize()) {
+                HomeContent(
+                    me = me, today = null, now = now.withHour(7), refreshing = false, crash = null, todayShift = shift,
+                    onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
+                    area = AreaStatus.Inside("Kantor Pusat Cirebon"),
+                )
+                FeatureTour(targets, onDone = {}, startStep = step)
+            }
+        }
+    }
 
     @Test
     fun tabAttendanceClockedIn() = tabs(MainTab.Attendance)

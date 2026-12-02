@@ -2,6 +2,15 @@
 
 package id.albahjah.hris.ui
 
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import id.albahjah.hris.location.Fix
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -103,7 +112,8 @@ private sealed interface Step {
     data object Consent : Step
     data object Preparing : Step
     data class Camera(val challenge: AttendanceChallenge) : Step
-    data object Sending : Step
+    /** Mengirim; [stage] 0 = membaca lokasi, 1 = memverifikasi perangkat dan wajah. */
+    data class Sending(val stage: Int) : Step
     data class Done(val outcome: ClockOutcome, val at: ZonedDateTime) : Step
     data class Failed(val message: String) : Step
 }
@@ -133,6 +143,9 @@ fun CaptureScreen(purpose: String, repository: Repository, location: LocationRea
     var asked by remember { mutableStateOf(false) }
     // Hasil pemeriksaan HP terakhir; ikut dikirim sebagai sinyal agar server juga menolaknya.
     var risk by remember { mutableStateOf(DeviceRisk.CLEAN) }
+    // Lokasi dibaca sejak kamera disiapkan, berjalan bersamaan dengan verifikasi wajah, agar setelah foto
+    // diambil presensi tidak menunggu GPS lagi (D76).
+    var pendingFix by remember { mutableStateOf<Deferred<Fix>?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         granted = hasPermissions(context)
         denied = !result.values.all { it }
@@ -150,6 +163,9 @@ fun CaptureScreen(purpose: String, repository: Repository, location: LocationRea
             }
             return@LaunchedEffect
         }
+        // Play Integrity dipanaskan dan GPS mulai dibaca bersamaan dengan persiapan kamera (D76).
+        scope.launch { repository.warmUpIntegrity() }
+        pendingFix = scope.async { location.current() }
         // Deteksi lokal dijalankan sebelum meminta challenge agar Pejuang langsung tahu (MASTER.md §10.2).
         val checked = withContext(Dispatchers.IO) { DeviceChecks(context).check() }
         risk = checked
@@ -167,10 +183,12 @@ fun CaptureScreen(purpose: String, repository: Repository, location: LocationRea
     }
 
     fun submit(challenge: AttendanceChallenge, photos: List<ByteArray>, gesture: ByteArray) {
-        step = Step.Sending
+        step = Step.Sending(0)
         scope.launch {
             step = try {
-                val fix = location.current()
+                // Lokasi yang sudah dibaca dipakai; bila gagal, dibaca ulang sekali.
+                val fix = runCatching { pendingFix?.await() }.getOrNull() ?: location.current()
+                step = Step.Sending(1)
                 val outcome = if (enrolling) {
                     repository.enroll(challenge, photos, gesture, fix, risk)
                     ClockOutcome("Wajah terdaftar", "Mulai sekarang Anda bisa presensi dengan selfie.", false)
@@ -187,7 +205,7 @@ fun CaptureScreen(purpose: String, repository: Repository, location: LocationRea
     }
 
     // Saat mengirim, tombol kembali diabaikan agar presensi tidak terputus di tengah jalan.
-    BackHandler(enabled = step == Step.Sending) {}
+    BackHandler(enabled = step is Step.Sending) {}
 
     when (val s = step) {
         Step.Consent -> ConsentContent(
@@ -222,11 +240,17 @@ fun CaptureScreen(purpose: String, repository: Repository, location: LocationRea
             onClose = onClose,
             modifier = Modifier.fillMaxSize(),
         )
-        Step.Sending -> ProgressContent(
+        is Step.Sending -> ProgressContent(
             title,
-            if (enrolling) "Mendaftarkan wajah" else "Memverifikasi wajah",
-            "Mengirim foto dan lokasi. Jangan tutup aplikasi.",
+            when {
+                s.stage == 0 -> "Membaca lokasi"
+                enrolling -> "Mendaftarkan wajah"
+                else -> "Memverifikasi wajah"
+            },
+            if (s.stage == 0) "Memastikan posisi GPS akurat. Jangan tutup aplikasi." else "Memeriksa keamanan HP dan mencocokkan wajah. Sebentar lagi selesai.",
             onClose = null,
+            stages = listOf("Foto wajah", "Lokasi", "Verifikasi"),
+            stage = s.stage + 1,
         )
         is Step.Done -> ResultContent(s.outcome, s.at, onClose)
         is Step.Failed -> FailedContent(
@@ -335,10 +359,44 @@ fun PermissionContent(denied: Boolean, onRequest: () -> Unit, onOpenSettings: ()
 }
 
 @Composable
-fun ProgressContent(title: String, heading: String, body: String, onClose: (() -> Unit)?) {
+fun ProgressContent(
+    title: String,
+    heading: String,
+    body: String,
+    onClose: (() -> Unit)?,
+    stages: List<String> = emptyList(),
+    stage: Int = 0,
+) {
     Column(Modifier.fillMaxSize().background(Hc.Canvas)) {
         TopBar(title, onBack = onClose, navIcon = Icons.Filled.Close)
-        CenterMessage(title = heading, body = body, loading = true, modifier = Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars))
+        val track: (@Composable ColumnScope.() -> Unit)? = if (stages.isEmpty()) null else {
+            { StageTrack(stages, stage) }
+        }
+        CenterMessage(
+            title = heading, body = body, loading = true,
+            modifier = Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars),
+            extra = track,
+        )
+    }
+}
+
+/** Urutan tahap kirim presensi: selesai bertanda centang, tahap berjalan hijau, sisanya abu (D76). */
+@Composable
+private fun StageTrack(stages: List<String>, current: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        stages.forEachIndexed { i, label ->
+            val done = i < current
+            val active = i == current
+            val color by animateColorAsState(if (done || active) Hc.BrandDeep else Hc.InkMuted, label = "tahap")
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(if (active) Hc.BrandSoft else Color.Transparent).padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (done) Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = color, modifier = Modifier.size(15.dp))
+                Text(label, style = figmaText(12, if (active) FontWeight.Bold else FontWeight.Medium, color))
+            }
+        }
     }
 }
 
@@ -376,6 +434,11 @@ fun ResultContent(outcome: ClockOutcome, at: ZonedDateTime, onClose: () -> Unit)
 
 @Composable
 fun FailedContent(title: String, message: String, onRetry: () -> Unit, onClose: () -> Unit) {
+    // Getar penolakan agar Pejuang langsung tahu presensi belum tersimpan (D76).
+    val view = LocalView.current
+    LaunchedEffect(message) {
+        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+    }
     Column(Modifier.fillMaxSize().background(Hc.Canvas)) {
         TopBar(title, onBack = onClose, navIcon = Icons.Filled.Close)
         CenterMessage(

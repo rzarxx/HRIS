@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity() {
                             onCapture = { purpose -> if (entry.isActive()) nav.navigate("capture/$purpose") },
                             onLoggedOut = { nav.replaceWith("login") },
                             onStartUpdate = ::startUpdate,
+                            location = app.location,
                         )
                     }
                     composable("capture/{purpose}") { entry ->

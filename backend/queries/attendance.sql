@@ -45,16 +45,26 @@ WHERE employee_id = $1 AND clock_out_at IS NOT NULL
 ORDER BY work_date DESC LIMIT 1;
 
 -- name: ClockOut :one
+-- Pulang otomatis yang belum dicek SDM boleh digantikan presensi pulang asli (lembur, D74).
 UPDATE attendances
 SET clock_out_at = @clock_out_at, worked_minutes = @worked_minutes, out_latitude = @out_latitude, out_longitude = @out_longitude, work_mode = @work_mode,
-    status = @status, risk_score = @risk_score, risk_flags = @risk_flags
-WHERE id = @id AND clock_out_at IS NULL
+    status = @status, risk_score = @risk_score, risk_flags = @risk_flags, auto_clock_out = false
+WHERE id = @id AND (clock_out_at IS NULL OR (auto_clock_out AND adjusted_at IS NULL))
 RETURNING *;
 
+-- Presensi hari ini yang ditutup otomatis dan belum dicek SDM, agar Pejuang yang lembur tetap bisa
+-- presensi pulang (D74).
+-- name: GetAutoClosedAttendance :one
+SELECT * FROM attendances
+WHERE employee_id = $1 AND clock_in_at IS NOT NULL AND auto_clock_out AND adjusted_at IS NULL AND status <> 'absent'
+ORDER BY work_date DESC LIMIT 1;
+
 -- name: ListMyAttendance :many
-SELECT a.id, a.work_date, a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.worked_minutes, a.work_mode, a.auto_clock_out, l.name AS location_name
+SELECT a.id, a.work_date, a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.worked_minutes, a.work_mode, a.auto_clock_out, l.name AS location_name,
+       COALESCE(to_char(sh.start_time, 'HH24:MI'), '')::text AS shift_start, COALESCE(to_char(sh.end_time, 'HH24:MI'), '')::text AS shift_end
 FROM attendances a
 LEFT JOIN office_locations l ON l.id = a.location_id
+LEFT JOIN shifts sh ON sh.id = a.shift_id
 WHERE a.employee_id = @employee_id AND a.work_date >= @from_date AND a.work_date <= @to_date
 ORDER BY a.work_date DESC;
 
@@ -107,7 +117,7 @@ SELECT e.id, e.nip, e.full_name, s.name AS subdivision_name, d.id AS division_id
         ORDER BY (extract(isodow FROM @work_date::date)::smallint = ANY (sh.work_days)) DESC, (sh.id = e.default_shift_id) DESC, sh.start_time LIMIT 1), '')::text AS shift_name,
        COALESCE((SELECT sh.work_days FROM employee_shift_set es JOIN shifts sh ON sh.id = es.shift_id WHERE es.employee_id = e.id
         ORDER BY (extract(isodow FROM @work_date::date)::smallint = ANY (sh.work_days)) DESC, (sh.id = e.default_shift_id) DESC, sh.start_time LIMIT 1), ARRAY[]::smallint[])::smallint[] AS work_days,
-       a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.work_mode,
+       a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.work_mode, COALESCE(a.auto_clock_out, false)::boolean AS auto_clock_out,
        l.name AS location_name, a.in_latitude, a.in_longitude, a.out_latitude, a.out_longitude
 FROM employees e
 JOIN subdivisions s ON s.id = e.subdivision_id
@@ -241,9 +251,10 @@ ON CONFLICT (employee_id, work_date) DO NOTHING;
 -- Pulang otomatis (D69) ------------------------------------------------------------------------------
 
 -- name: AutoClockOut :execrows
--- Presensi masuk tanpa pulang yang batasnya (sama dengan CloseDeadline dan rekap missed_clock_out) sudah lewat
--- pada @now_wib ditutup dengan jam akhir shift WIB, atau jam masuk bila tanpa shift atau masuk setelah akhir
--- shift. Status hadir/telat tidak diubah. Periode ubar yang sudah diajukan atau final tidak disentuh.
+-- Presensi masuk tanpa pulang ditutup @grace_minutes menit setelah akhir shift (D74; tanpa shift: batas tutup
+-- hari kerja 04.00 esok hari) dengan jam akhir shift WIB, atau jam masuk bila tanpa shift atau masuk setelah
+-- akhir shift, sehingga menit kerja dan ubar tidak bertambah. Status hadir/telat tidak diubah. Periode ubar
+-- yang sudah diajukan atau final tidak disentuh.
 UPDATE attendances a
 SET clock_out_at = GREATEST(a.clock_in_at, t.out_at),
     worked_minutes = GREATEST(0, floor(extract(epoch FROM (GREATEST(a.clock_in_at, t.out_at) - a.clock_in_at)) / 60))::int,
@@ -257,8 +268,10 @@ FROM (
   FROM attendances a2
   LEFT JOIN shifts sh ON sh.id = a2.shift_id
   WHERE a2.clock_in_at IS NOT NULL AND a2.clock_out_at IS NULL AND a2.status <> 'absent'
-    AND (a2.work_date + 1) + CASE WHEN sh.end_time <= sh.start_time
-          THEN (sh.end_time - time '00:00') + interval '4 hours' ELSE interval '4 hours' END <= @now_wib::timestamp
+    AND CASE WHEN sh.id IS NULL THEN (a2.work_date + 1) + interval '4 hours'
+             ELSE (a2.work_date + sh.end_time)
+                  + CASE WHEN sh.end_time <= sh.start_time THEN interval '1 day' ELSE interval '0' END
+                  + make_interval(mins => @grace_minutes::int) END <= @now_wib::timestamp
     AND NOT EXISTS (SELECT 1 FROM payroll_periods pp WHERE pp.status <> 'draft' AND a2.work_date BETWEEN pp.start_date AND pp.end_date)
 ) t
 WHERE a.id = t.id AND a.clock_out_at IS NULL;

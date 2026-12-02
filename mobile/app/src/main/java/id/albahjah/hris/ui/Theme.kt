@@ -15,7 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -34,26 +37,26 @@ import id.albahjah.hris.R
  */
 object Hc {
     /** Isi tombol utama dan indikator aktif. Teks di atasnya memakai [OnPrimary] (6,5:1). */
-    val Primary = Color(0xFF22C55E)
+    val Primary = Color(0xFF16A34A)
     val OnPrimary = Color(0xFF052E16)
     /** Ikon, garis kemajuan, dan titik status hijau (bukan teks). */
     val Brand = Color(0xFF16A34A)
     /** Teks dan tautan hijau di atas putih (5,0:1). */
     val BrandDark = Color(0xFF15803D)
     /** Teks hijau di atas latar mint (6,5:1). */
-    val BrandDeep = Color(0xFF166534)
+    val BrandDeep = Color(0xFF065F46)
     /** Latar lembut: chip, ubin ikon, banner. */
     val BrandSoft = Color(0xFFECFDF3)
     val BrandSoftStrong = Color(0xFFDCFCE7)
-    val BrandBright = Color(0xFF4ADE80)
+    val BrandBright = Color(0xFF22C55E)
 
-    val Ink = Color(0xFF101828)
-    val InkSoft = Color(0xFF475467)
+    val Ink = Color(0xFF0F172A)
+    val InkSoft = Color(0xFF64748B)
     val InkMuted = Color(0xFF98A2B3)
     val Line = Color(0xFFEAECF0)
     /** Isi kolom input tanpa garis. */
     val Field = Color(0xFFF2F4F7)
-    val Canvas = Color(0xFFF7F8FA)
+    val Canvas = Color(0xFFF3F9F6)
     val Surface = Color.White
     /** Tombol merah (tolak, keluar) dengan teks putih (5,0:1). */
     val Danger = Color(0xFFD92D20)
@@ -64,7 +67,7 @@ object Hc {
 /** Peran warna untuk status: wadah lembut dan isi yang kontras (≥ 4,5:1 di atas wadahnya). */
 enum class Tone(val container: Color, val content: Color) {
     Success(Color(0xFFECFDF3), Color(0xFF067647)),
-    Warning(Color(0xFFFFFAEB), Color(0xFFB54708)),
+    Warning(Color(0xFFFFFBEB), Color(0xFFB45309)),
     Danger(Color(0xFFFEF3F2), Color(0xFFB42318)),
     Info(Color(0xFFEFF8FF), Color(0xFF175CD3)),
     Neutral(Color(0xFFF2F4F7), Color(0xFF475467)),
@@ -79,8 +82,29 @@ val Jakarta = FontFamily(
 )
 
 /** Sudut: kartu 20dp, kontrol 14dp. */
-val CardShape = RoundedCornerShape(20.dp)
-val ControlShape = RoundedCornerShape(14.dp)
+val CardShape = RoundedCornerShape(24.dp)
+val ControlShape = RoundedCornerShape(16.dp)
+
+/** Ambient mint canvas used by the five main tabs; the soft orbs are drawn once behind content. */
+fun Modifier.ambientCanvas(): Modifier = drawBehind {
+    drawRect(Hc.Canvas)
+    val radius = size.maxDimension * 0.78f
+    drawCircle(
+        Brush.radialGradient(listOf(Color(0x59BBF7D0), Color.Transparent), center = Offset(0f, 0f), radius = radius),
+        radius = radius,
+        center = Offset(0f, 0f),
+    )
+    drawCircle(
+        Brush.radialGradient(listOf(Color(0x386EE7B7), Color.Transparent), center = Offset(size.width, size.height * 0.42f), radius = radius * 0.85f),
+        radius = radius * 0.85f,
+        center = Offset(size.width, size.height * 0.42f),
+    )
+    drawCircle(
+        Brush.radialGradient(listOf(Color(0x47CCFBF1), Color.Transparent), center = Offset(0f, size.height), radius = radius * 0.78f),
+        radius = radius * 0.78f,
+        center = Offset(0f, size.height),
+    )
+}
 
 /**
  * Bayangan lembut satu tingkat (Soft UI): menyebar dan sangat tipis, pengganti garis kartu.

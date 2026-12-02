@@ -36,6 +36,13 @@ import id.albahjah.hris.data.LeaveTypeRef
 import id.albahjah.hris.data.Me
 import id.albahjah.hris.data.MyAnnouncement
 import id.albahjah.hris.data.Ref
+import id.albahjah.hris.data.TodayShift
+import id.albahjah.hris.location.AreaStatus
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import id.albahjah.hris.ui.FeatureTour
+import id.albahjah.hris.ui.LocalTourTargets
+import id.albahjah.hris.ui.TourTargets
 import id.albahjah.hris.ui.AnnouncementDetailContent
 import id.albahjah.hris.ui.AnnouncementListContent
 import id.albahjah.hris.ui.AnnouncementPopupContent
@@ -112,7 +119,12 @@ class ScreenshotTest {
         clockInAt = "2026-11-09T00:42:00Z",
         workMode = "onsite",
         locationName = "Kantor Pusat Cirebon",
+        shiftStart = "08:00",
+        shiftEnd = "17:00",
     )
+
+    /** Jadwal shift hari ini seperti dikirim server di meta riwayat presensi (D75). */
+    private val shift = TodayShift(name = "Shift Pagi", start = "08:00", end = "17:00")
 
     private val history = listOf(
         today,
@@ -260,8 +272,18 @@ class ScreenshotTest {
     @Test
     fun homeClockedIn() = shot {
         HomeContent(
-            me = me, today = today, now = now, refreshing = false, crash = null,
+            me = me, today = today, now = now, refreshing = false, crash = null, todayShift = shift,
             onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
+            area = AreaStatus.Inside("Kantor Pusat Cirebon"),
+        )
+    }
+
+    @Test
+    fun homeOutsideArea() = shot {
+        HomeContent(
+            me = me, today = null, now = now.withHour(7), refreshing = false, crash = null, todayShift = shift,
+            onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
+            area = AreaStatus.Outside("Kantor Pusat Cirebon", 240, fieldAllowed = false),
         )
     }
 
@@ -269,7 +291,7 @@ class ScreenshotTest {
     fun homeNewDevice() = shot {
         HomeContent(
             me = me.copy(deviceStatus = "pending", faceEnrolled = false), today = null, now = now.withHour(19),
-            refreshing = false, crash = null,
+            refreshing = false, crash = null, todayShift = shift,
             onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
         )
     }
@@ -277,7 +299,7 @@ class ScreenshotTest {
     @Test
     fun homeUpdateAvailable() = shot {
         HomeContent(
-            me = me, today = today, now = now, refreshing = false, crash = null,
+            me = me, today = today, now = now, refreshing = false, crash = null, todayShift = shift,
             onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
             update = AppVersion(latestCode = 14000, latestName = "0.14.0", notes = "Kunci aplikasi dengan sidik jari."),
         )
@@ -286,7 +308,7 @@ class ScreenshotTest {
     @Test
     fun homeOffline() = shot {
         HomeContent(
-            me = me, today = today.copy(status = "late", lateMinutes = 75), now = now, refreshing = false, crash = null,
+            me = me, today = today.copy(status = "late", lateMinutes = 75), now = now, refreshing = false, crash = null, todayShift = shift,
             onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
             offlineSince = now.minusMinutes(20).toInstant().toEpochMilli(),
         )
@@ -299,7 +321,12 @@ class ScreenshotTest {
     fun permissionDenied() = shot { PermissionContent(denied = true, onRequest = {}, onOpenSettings = {}, onCancel = {}) }
 
     @Test
-    fun sending() = shot { ProgressContent("Presensi masuk", "Memverifikasi wajah", "Mengirim foto dan lokasi. Jangan tutup aplikasi.", null) }
+    fun sending() = shot {
+        ProgressContent(
+            "Presensi masuk", "Memverifikasi wajah", "Memeriksa keamanan HP dan mencocokkan wajah. Sebentar lagi selesai.", null,
+            stages = listOf("Foto wajah", "Lokasi", "Verifikasi"), stage = 2,
+        )
+    }
 
     private fun cameraShot(state: LivenessState, lowLight: Boolean = false) = shot {
         val message = cameraMessage(state, shots = 1, taken = 0)
@@ -362,7 +389,7 @@ class ScreenshotTest {
     ) = shot {
         Box(Modifier.fillMaxSize()) {
             MainTabs(
-                tab = tab, onTab = {}, me = me, records = rows, historyError = error, now = now, refreshing = false, crash = null,
+                tab = tab, onTab = {}, me = me, records = rows, historyError = error, now = now, refreshing = false, crash = null, todayShift = shift,
                 onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onRefresh = {}, onPersonalData = {}, onChangePassword = {}, onLogout = {},
                 requests = requests,
             )
@@ -378,6 +405,46 @@ class ScreenshotTest {
 
     @Test
     fun tabHome() = tabs(MainTab.Home)
+
+    /** Panduan fitur setelah login (D76): sambutan dan sorotan kartu shift. */
+    @Test
+    fun homeTourWelcome() = tourShot(0)
+
+    @Test
+    fun homeTourShift() = tourShot(1)
+
+    @Test
+    fun homeTourBell() = tourShot(2)
+
+    @Test
+    fun homeTourServices() = tourShot(3)
+
+    /** Langkah menu bawah memakai MainTabs karena bar menu ada di sana. */
+    @Test
+    fun homeTourNav() = shot {
+        Box(Modifier.fillMaxSize()) {
+            MainTabs(
+                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null, todayShift = shift,
+                onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onRefresh = {}, onPersonalData = {}, onChangePassword = {}, onLogout = {},
+                requests = RequestsUi(data = requestsData),
+                showTour = true, tourStartStep = 4,
+            )
+        }
+    }
+
+    private fun tourShot(step: Int) = shot {
+        val targets = remember { TourTargets() }
+        CompositionLocalProvider(LocalTourTargets provides targets) {
+            Box(Modifier.fillMaxSize()) {
+                HomeContent(
+                    me = me, today = null, now = now.withHour(7), refreshing = false, crash = null, todayShift = shift,
+                    onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
+                    area = AreaStatus.Inside("Kantor Pusat Cirebon"),
+                )
+                FeatureTour(targets, onDone = {}, startStep = step)
+            }
+        }
+    }
 
     @Test
     fun tabAttendanceClockedIn() = tabs(MainTab.Attendance)
@@ -436,7 +503,7 @@ class ScreenshotTest {
     fun homeExtraLargeFont() = shot(FontSize.ExtraLarge.scale) {
         Box(Modifier.fillMaxSize()) {
             MainTabs(
-                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null,
+                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null, todayShift = shift,
                 onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onRefresh = {}, onPersonalData = {}, onChangePassword = {}, onLogout = {},
                 announcements = announcements, footer = footer,
             )
@@ -447,7 +514,7 @@ class ScreenshotTest {
     fun profileSmallFont() = shot(FontSize.Small.scale) {
         Box(Modifier.fillMaxSize()) {
             MainTabs(
-                tab = MainTab.Profile, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null,
+                tab = MainTab.Profile, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null, todayShift = shift,
                 onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onRefresh = {}, onPersonalData = {}, onChangePassword = {}, onLogout = {},
                 footer = footer, fontSize = FontSize.Small,
             )
@@ -458,7 +525,7 @@ class ScreenshotTest {
     fun homeWithAnnouncements() = shot {
         Box(Modifier.fillMaxSize()) {
             MainTabs(
-                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null,
+                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null, todayShift = shift,
                 onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onRefresh = {}, onPersonalData = {}, onChangePassword = {}, onLogout = {},
                 announcements = announcements,
             )
@@ -470,7 +537,7 @@ class ScreenshotTest {
         // Lebih dari satu pemberitahuan: kartu bertumpuk yang bisa digeser dengan titik penanda (D73).
         Box(Modifier.fillMaxSize()) {
             MainTabs(
-                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null,
+                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null, todayShift = shift,
                 onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onRefresh = {}, onPersonalData = {}, onChangePassword = {}, onLogout = {},
                 announcements = announcements,
                 notifications = listOf(
@@ -491,7 +558,7 @@ class ScreenshotTest {
     fun announcementPopupCountdown() = shot {
         Box(Modifier.fillMaxSize()) {
             MainTabs(
-                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null,
+                tab = MainTab.Home, onTab = {}, me = me, records = history, historyError = null, now = now, refreshing = false, crash = null, todayShift = shift,
                 onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onRefresh = {}, onPersonalData = {}, onChangePassword = {}, onLogout = {},
                 announcements = announcements,
             )
@@ -689,7 +756,7 @@ class ScreenshotTest {
     @Test
     fun homePayslipReady() = shot {
         HomeContent(
-            me = me, today = today, now = now, refreshing = false, crash = null,
+            me = me, today = today, now = now, refreshing = false, crash = null, todayShift = shift,
             onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
             newPayslip = slips[0], unreadPayslips = 1,
         )

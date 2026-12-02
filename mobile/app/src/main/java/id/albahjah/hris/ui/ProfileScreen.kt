@@ -5,6 +5,7 @@ import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,15 +31,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,6 +77,7 @@ fun SecureScreen() {
 /** Tab Profil: avatar, nama, lalu kelompok Kontak, Akun, dan Pengaturan dalam kartu lembut. */
 @Suppress("UNUSED_PARAMETER")
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun ProfileContent(
     me: Me,
     version: String,
@@ -76,18 +91,37 @@ fun ProfileContent(
     onFontSize: () -> Unit = {},
     footer: String? = null,
     onChildren: () -> Unit = {},
+    onMessage: (String) -> Unit = {},
+    onTour: () -> Unit = {},
 ) {
     StatusBarIcons(dark = true)
     val verified = me.deviceStatus == "approved" && me.faceEnrolled
+    val clipboard = LocalClipboardManager.current
+    val haptic = rememberConfirmHaptic()
+    val copyContact: (String, String) -> Unit = { value, label ->
+        clipboard.setText(AnnotatedString(value))
+        haptic()
+        onMessage("$label disalin")
+    }
+    val photo = LocalMyPhoto.current
+    var showPhoto by rememberSaveable { mutableStateOf(false) }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Column(
-        modifier.fillMaxSize().background(Hc.Canvas).verticalScroll(rememberScrollState()).statusBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentSpace(20.dp)),
+        modifier.fillMaxSize().ambientCanvas().nestedScroll(scrollBehavior.nestedScrollConnection),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(ContentWidth.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            PageHeader("Profil")
+        CollapsingGlassHeader("Profil", scrollBehavior)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentSpace(20.dp)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          Column(ContentWidth.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Avatar(me.fullName, size = 88.dp, photo = LocalMyPhoto.current)
+                Box(
+                    Modifier.clip(CircleShape).then(if (photo != null) Modifier.clickable { showPhoto = true } else Modifier)
+                        .semantics { if (photo != null) contentDescription = "Perbesar foto profil" },
+                ) { Avatar(me.fullName, size = 88.dp, photo = photo) }
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 24.dp)) {
                     Text(
@@ -108,10 +142,31 @@ fun ProfileContent(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (me.nip.isNotBlank()) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(100.dp)).background(Hc.Field)
+                        .clickable(role = Role.Button, onClickLabel = "Salin NIPY") { copyContact(me.nip, "NIPY") }
+                        .semantics { contentDescription = "NIPY ${me.nip}, ketuk untuk menyalin" }
+                        .padding(start = 12.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text("NIPY ${me.nip}", style = figmaText(12, FontWeight.SemiBold, Hc.InkSoft))
+                    Icon(FigmaIcons.Copy, contentDescription = null, tint = Hc.InkSoft, modifier = Modifier.size(14.dp))
+                }
+            }
             ProfileGroup("Kontak") {
-                ProfileRow(FigmaIcons.Sms, me.email?.takeIf { it.isNotBlank() } ?: "Email belum tercatat")
+                ProfileRow(
+                    FigmaIcons.Sms,
+                    me.email?.takeIf { it.isNotBlank() } ?: "Email belum tercatat",
+                    onClick = me.email?.takeIf { it.isNotBlank() }?.let { value -> { copyContact(value, "Email") } },
+                )
                 RowDivider()
-                ProfileRow(HrisIcons.Smartphone, localPhone(me.phone).ifEmpty { "Nomor WA belum tercatat" })
+                ProfileRow(
+                    HrisIcons.Smartphone,
+                    localPhone(me.phone).ifEmpty { "Nomor WA belum tercatat" },
+                    onClick = me.phone?.takeIf { it.isNotBlank() }?.let { value -> { copyContact(value, "Nomor telepon") } },
+                )
                 RowDivider()
                 ProfileRow(FigmaIcons.LocationTick, "${me.subdivision.name} · ${me.division.name}")
             }
@@ -127,6 +182,8 @@ fun ProfileContent(
             ProfileGroup("Pengaturan") {
                 ProfileRow(FigmaIcons.Keyboard, "Ukuran huruf", onClick = onFontSize, trailing = fontSize.label)
                 RowDivider()
+                ProfileRow(FigmaIcons.StarThin, "Panduan fitur", onClick = onTour)
+                RowDivider()
                 ProfileRow(FigmaIcons.Setting, "Ganti kata sandi", onClick = onChangePassword, trailing = if (me.mustChangePassword) "Wajib" else null)
                 RowDivider()
                 ProfileRow(FigmaIcons.Scroll, "Versi aplikasi", onClick = onCheckUpdate, trailing = "v$version")
@@ -134,6 +191,18 @@ fun ProfileContent(
                 ProfileRow(FigmaIcons.Logout, "Keluar", onClick = onLogout, danger = true)
             }
             AppFooter(footer)
+          }
+        }
+    }
+    if (showPhoto && photo != null) {
+        Dialog(onDismissRequest = { showPhoto = false }) {
+            Box(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).background(Color.Black.copy(alpha = 0.84f))
+                    .clickable { showPhoto = false },
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(photo, contentDescription = "Foto profil ${me.fullName}", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().padding(20.dp))
+            }
         }
     }
 }

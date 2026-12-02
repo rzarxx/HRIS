@@ -239,7 +239,56 @@ data class AttendanceRecord(
     @SerialName("work_mode") val workMode: String,
     @SerialName("location_name") val locationName: String? = null,
     @SerialName("auto_clock_out") val autoClockOut: Boolean = false,
+    @SerialName("shift_start") val shiftStart: String? = null,
+    @SerialName("shift_end") val shiftEnd: String? = null,
 )
+
+// schema: TodayShift
+/** Jadwal shift hari kerja saat ini, untuk kartu Beranda sebelum presensi masuk (D75). */
+@Serializable
+data class TodayShift(
+    @SerialName("name") val name: String,
+    @SerialName("start") val start: String,
+    @SerialName("end") val end: String,
+    @SerialName("work_day") val workDay: Boolean = true,
+    @SerialName("holiday") val holiday: Boolean = false,
+)
+
+// schema: TodayPlace
+/** Tempat kerja hari ini untuk cek area kantor langsung (D76). Server tetap penentu akhir saat presensi. */
+@Serializable
+data class TodayPlace(
+    @SerialName("mode") val mode: String = "onsite",
+    @SerialName("locations") val locations: List<PlaceOffice> = emptyList(),
+)
+
+// schema: PlaceOffice
+@Serializable
+data class PlaceOffice(
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String,
+    @SerialName("latitude") val latitude: Double,
+    @SerialName("longitude") val longitude: Double,
+    @SerialName("radius_m") val radiusM: Int,
+    @SerialName("polygon") val polygon: List<GeoPoint> = emptyList(),
+)
+
+// schema: GeoPoint
+@Serializable
+data class GeoPoint(
+    @SerialName("latitude") val latitude: Double,
+    @SerialName("longitude") val longitude: Double,
+)
+
+@Serializable
+data class HistoryMeta(
+    @SerialName("today_shift") val todayShift: TodayShift? = null,
+    @SerialName("today_place") val todayPlace: TodayPlace? = null,
+)
+
+/** Riwayat presensi sendiri beserta jadwal shift hari ini. */
+@Serializable
+data class HistoryResponse(val data: List<AttendanceRecord>, val meta: HistoryMeta = HistoryMeta())
 
 // schema: LeaveBalance
 @Serializable

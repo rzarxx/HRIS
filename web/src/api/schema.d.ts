@@ -2628,6 +2628,11 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: components["schemas"]["AttendanceRecord"][];
+                            meta: {
+                                today_place: components["schemas"]["TodayPlace"];
+                                /** @description Jadwal shift hari kerja saat ini untuk kartu Beranda (D75); null bila Pejuang belum punya shift. */
+                                today_shift: components["schemas"]["TodayShift"] | null;
+                            };
                         };
                     };
                 };
@@ -7285,6 +7290,8 @@ export interface components {
             worked_minutes: number;
             /** @description Hari dengan presensi masuk tanpa presensi pulang yang batasnya (cutoff 04.00 esok hari, atau akhir shift malam + 4 jam) sudah lewat. Alpha hasil Review Presensi tidak dihitung. */
             missed_clock_out: number;
+            /** @description Hari dengan jam pulang yang diisi sistem karena lupa presensi pulang (D69, D74) */
+            auto_clock_out: number;
         };
         AttendanceReportLeaveType: {
             /** Format: uuid */
@@ -7427,6 +7434,35 @@ export interface components {
             worked_minutes: number;
             requires_review: boolean;
         };
+        /** @description Tempat kerja hari ini untuk cek area kantor langsung di aplikasi (D76). Server tetap menentukan hasil akhir saat presensi. */
+        TodayPlace: {
+            /**
+             * @description onsite wajib di area kantor; wfa bebas lokasi; field boleh di luar area (dinas luar)
+             * @enum {string}
+             */
+            mode: "onsite" | "wfa" | "field";
+            locations: components["schemas"]["PlaceOffice"][];
+        };
+        PlaceOffice: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            latitude: number;
+            longitude: number;
+            radius_m: number;
+            /** @description Kosong bila area berupa lingkaran radius */
+            polygon: components["schemas"]["GeoPoint"][];
+        };
+        TodayShift: {
+            name: string;
+            /** @description HH:MM WIB */
+            start: string;
+            /** @description HH:MM WIB */
+            end: string;
+            /** @description Hari ini termasuk hari kerja shift */
+            work_day: boolean;
+            holiday: boolean;
+        };
         AttendanceRecord: {
             /** Format: uuid */
             id: string;
@@ -7446,6 +7482,10 @@ export interface components {
             location_name: string | null;
             /** @description Presensi pulang ditutup sistem karena lupa absen pulang (D69) */
             auto_clock_out: boolean;
+            /** @description Jam mulai shift hari itu, HH:MM WIB; kosong bila tanpa shift (D75) */
+            shift_start: string | null;
+            /** @description Jam akhir shift hari itu, HH:MM WIB (D75) */
+            shift_end: string | null;
         };
         /** @enum {string} */
         DeviceStatus: "pending" | "approved" | "revoked";
@@ -7555,6 +7595,8 @@ export interface components {
             clock_in_at: string | null;
             /** Format: date-time */
             clock_out_at: string | null;
+            /** @description Jam pulang diisi sistem karena lupa presensi pulang (D69, D74) */
+            auto_clock_out: boolean;
             late_minutes: number;
             /** @enum {string|null} */
             work_mode: "onsite" | "wfa" | "field" | null;

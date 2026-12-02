@@ -3,7 +3,6 @@ package id.albahjah.hris.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,11 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.albahjah.hris.data.AppNotification
 import id.albahjah.hris.data.Repository
@@ -100,7 +94,8 @@ fun NotificationStack(cards: List<StackCard>, modifier: Modifier = Modifier) {
                     pageSpacing = 10.dp,
                     key = { cards[it].key },
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "${cards.size} pemberitahuan, geser untuk melihat lainnya" },
-                ) { page -> cards[page].content() }
+                    // Ruang atas-bawah agar bayangan kartu tidak terpotong pager.
+                ) { page -> Box(Modifier.padding(vertical = 6.dp)) { cards[page].content() } }
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -121,39 +116,4 @@ fun NotificationStack(cards: List<StackCard>, modifier: Modifier = Modifier) {
             }
         }
     }
-}
-
-/** Kartu notifikasi pengajuan: menunggu persetujuan, keputusan, atau dilanjutkan ke SDM. */
-@Composable
-fun RequestNotificationCard(item: AppNotification, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val (icon, tone) = notificationLook(item.type)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(CardShape)
-            .background(tone.container)
-            .clickable(onClickLabel = "Buka pengajuan", onClick = onClick)
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Hc.Surface), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = tone.content, modifier = Modifier.size(20.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Pengajuan", style = figmaText(12, FontWeight.SemiBold, tone.content))
-            Text(item.title, style = figmaText(15, FontWeight.SemiBold, Hc.Ink, lineHeight = 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item.body.isNotBlank()) {
-                Text(item.body, style = figmaText(13, color = Hc.InkSoft, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Box(
-            Modifier.clip(RoundedCornerShape(100.dp)).background(Hc.Danger).padding(horizontal = 8.dp, vertical = 2.dp),
-        ) { Text("Baru", style = figmaText(11, FontWeight.SemiBold, Hc.Surface)) }
-    }
-}
-
-private fun notificationLook(type: String): Pair<ImageVector, Tone> = when (type) {
-    "approval_pending" -> FigmaIcons.NavNote to Tone.Warning
-    "approval_escalated" -> FigmaIcons.NavNote to Tone.Info
-    else -> FigmaIcons.NavNote to Tone.Success
 }

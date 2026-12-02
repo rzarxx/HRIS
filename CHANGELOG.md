@@ -169,6 +169,32 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   Endpoint `GET /v1/admin/employees/import-template` dan `POST /v1/admin/employees/import`, audit `employee.imported`.
 
 ### Diubah
+- **Presensi lebih cepat dan lebih jelas (D76).**
+  - Token Play Integrity memakai API Standard yang dipanaskan lebih awal, dan GPS dibaca bersamaan dengan verifikasi
+    wajah, sehingga setelah foto diambil presensi tidak menunggu lama.
+  - Layar kirim menampilkan tahap Foto wajah, Lokasi, dan Verifikasi.
+  - Kartu shift di Beranda menampilkan status area kantor langsung: di area, di luar area beserta jaraknya, WFA, atau
+    dinas luar. Riwayat presensi menyertakan `meta.today_place`.
+  - Getar halus saat gerakan wajah terbaca, verifikasi lolos, presensi gagal, dan saat masuk area kantor.
+  - Server mencatat lama tiap tahap presensi di log agar tahap yang lambat terlihat.
+- **Panduan fitur setelah login pertama (D76).** Sorotan bertahap di Beranda menjelaskan presensi, pembaruan, layanan,
+  dan geser untuk pindah menu; bisa diulang dari Profil > Panduan fitur.
+- **Tampilan baru aplikasi Android (D75).** Mengikuti `docs/DESIGN.md`: latar mint, kartu kaca berbayangan, bar menu
+  melayang, geser antar-tab, efek tekan dan getar halus, placeholder berkilau saat memuat, sorotan "Belum pulang", nominal slip tersembunyi sampai diketuk, salin NIPY dan kontak, animasi kamera
+  wajah, dan layar perkenalan. Tombol presensi tetap ditekan, tidak digeser.
+  - Beranda baru: pita hijau berisi sapaan, kartu jadwal shift dengan tombol **Masuk** dan **Pulang** berdampingan
+    (cukup diketuk), kalimat sesuai keadaan (datang lebih awal, telat, waktunya pulang, pulang otomatis), dan garis
+    progres jam kerja.
+  - Carousel pembaruan di Beranda: versi baru aplikasi, slip ubar terbit, cuti disetujui atau ditolak, pengajuan
+    menunggu persetujuan atau dilanjutkan ke SDM, dan banner pengumuman.
+  - Grid layanan dengan ikon Font Awesome dalam kotak berbingkai; ikon dibundel di aplikasi, tanpa CDN.
+  - Riwayat presensi milik sendiri (`GET /v1/attendance`) menyertakan `shift_start`, `shift_end`, dan
+    `meta.today_shift` (jadwal shift hari ini).
+- **Pulang otomatis 3 jam setelah akhir shift (D74).** Presensi tanpa pulang kini ditutup sekitar 3 jam setelah
+  jam pulang shift, tidak menunggu esok pagi. Jam yang dicatat tetap jam akhir shift, jadi ubar tidak berubah.
+  - Pejuang yang lembur tetap bisa presensi pulang; jam aslinya menggantikan jam otomatis.
+  - Tanda **Pulang otomatis** tampil di aplikasi (Beranda, tab Presensi, riwayat), Monitor Presensi, rekap presensi
+    (kolom baru), dan ekspor Excel (sel jam pulang berwarna kuning).
 - **Tampilan web admin lebih berdimensi dan responsif.**
   - Latar mint lembut, kartu berbayangan dengan sudut lebih bulat, tombol utama bergradasi, dan menu aktif yang
     lebih jelas, mengikuti arah desain `docs/DESIGN.md`.
@@ -229,6 +255,15 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   hanya tersimpan saat reset kata sandi, sehingga kata sandi awal Pejuang baru tidak kedaluwarsa.
 
 ### Perhatian saat memperbarui
+- **v0.16.0:** migrasi 000027 (eskalasi persetujuan: kolom `approvals.pending_since` dan langkah kadiv ditambahkan ke
+  alur lama) dan 000028 (jenis notifikasi pengajuan) berjalan otomatis lewat `deploy.sh`. API kini menjalankan sendiri
+  eskalasi persetujuan dan pulang otomatis 3 jam setelah akhir shift setiap 15 menit; tidak ada timer baru yang perlu
+  dipasang.
+- **v0.16.0:** log API memuat baris `lama presensi` (`integrity_ms`, `face_ms`, `total_ms`) untuk setiap presensi.
+  Pantau dengan `journalctl -u hris-api | grep "lama presensi"` setelah aplikasi baru dipakai.
+- **v0.16.0:** aplikasi Android 0.16.0 (versionCode 16000, dibuat otomatis dari tag `v0.16.0`) memakai Play
+  Integrity Standard. Tidak ada pengaturan server baru; project Google Cloud yang sama dengan API classic dipakai.
+  Setelah AAB terbit di Play, isi versi terbaru 16000 di panel super admin agar Pejuang diberi tahu untuk memperbarui.
 - Migrasi 000026 menambah kolom pulang otomatis di `attendances`. Jalankan `deploy.sh` seperti biasa; job
   `mark-absent` yang sudah terjadwal langsung ikut menutup presensi lupa absen pulang.
 - Lupa kata sandi lewat email butuh `PUBLIC_WEB_URL` di `.env` server (alamat web admin, wajib `https`, contoh

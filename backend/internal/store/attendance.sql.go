@@ -91,19 +91,27 @@ FROM (
   FROM attendances a2
   LEFT JOIN shifts sh ON sh.id = a2.shift_id
   WHERE a2.clock_in_at IS NOT NULL AND a2.clock_out_at IS NULL AND a2.status <> 'absent'
-    AND (a2.work_date + 1) + CASE WHEN sh.end_time <= sh.start_time
-          THEN (sh.end_time - time '00:00') + interval '4 hours' ELSE interval '4 hours' END <= $1::timestamp
+    AND CASE WHEN sh.id IS NULL THEN (a2.work_date + 1) + interval '4 hours'
+             ELSE (a2.work_date + sh.end_time)
+                  + CASE WHEN sh.end_time <= sh.start_time THEN interval '1 day' ELSE interval '0' END
+                  + make_interval(mins => $1::int) END <= $2::timestamp
     AND NOT EXISTS (SELECT 1 FROM payroll_periods pp WHERE pp.status <> 'draft' AND a2.work_date BETWEEN pp.start_date AND pp.end_date)
 ) t
 WHERE a.id = t.id AND a.clock_out_at IS NULL
 `
 
+type AutoClockOutParams struct {
+	GraceMinutes int32
+	NowWib       pgtype.Timestamp
+}
+
 // Pulang otomatis (D69) ------------------------------------------------------------------------------
-// Presensi masuk tanpa pulang yang batasnya (sama dengan CloseDeadline dan rekap missed_clock_out) sudah lewat
-// pada @now_wib ditutup dengan jam akhir shift WIB, atau jam masuk bila tanpa shift atau masuk setelah akhir
-// shift. Status hadir/telat tidak diubah. Periode ubar yang sudah diajukan atau final tidak disentuh.
-func (q *Queries) AutoClockOut(ctx context.Context, nowWib pgtype.Timestamp) (int64, error) {
-	result, err := q.db.Exec(ctx, autoClockOut, nowWib)
+// Presensi masuk tanpa pulang ditutup @grace_minutes menit setelah akhir shift (D74; tanpa shift: batas tutup
+// hari kerja 04.00 esok hari) dengan jam akhir shift WIB, atau jam masuk bila tanpa shift atau masuk setelah
+// akhir shift, sehingga menit kerja dan ubar tidak bertambah. Status hadir/telat tidak diubah. Periode ubar
+// yang sudah diajukan atau final tidak disentuh.
+func (q *Queries) AutoClockOut(ctx context.Context, arg AutoClockOutParams) (int64, error) {
+	result, err := q.db.Exec(ctx, autoClockOut, arg.GraceMinutes, arg.NowWib)
 	if err != nil {
 		return 0, err
 	}
@@ -190,8 +198,8 @@ func (q *Queries) ClockIn(ctx context.Context, arg ClockInParams) (Attendance, e
 const clockOut = `-- name: ClockOut :one
 UPDATE attendances
 SET clock_out_at = $1, worked_minutes = $2, out_latitude = $3, out_longitude = $4, work_mode = $5,
-    status = $6, risk_score = $7, risk_flags = $8
-WHERE id = $9 AND clock_out_at IS NULL
+    status = $6, risk_score = $7, risk_flags = $8, auto_clock_out = false
+WHERE id = $9 AND (clock_out_at IS NULL OR (auto_clock_out AND adjusted_at IS NULL))
 RETURNING id, employee_id, work_date, shift_id, clock_in_at, clock_out_at, in_accuracy_m, face_score, risk_score, risk_flags, status, late_minutes, created_at, work_mode, location_id, worked_minutes, in_latitude, in_longitude, out_latitude, out_longitude, flexible_hours, review_by, reviewed_at, review_note, auto_clock_out, adjusted_by, adjusted_at, adjust_note
 `
 
@@ -207,6 +215,7 @@ type ClockOutParams struct {
 	ID            uuid.UUID
 }
 
+// Pulang otomatis yang belum dicek SDM boleh digantikan presensi pulang asli (lembur, D74).
 func (q *Queries) ClockOut(ctx context.Context, arg ClockOutParams) (Attendance, error) {
 	row := q.db.QueryRow(ctx, clockOut,
 		arg.ClockOutAt,
@@ -545,6 +554,50 @@ func (q *Queries) GetAttendanceStatusOn(ctx context.Context, arg GetAttendanceSt
 	row := q.db.QueryRow(ctx, getAttendanceStatusOn, arg.EmployeeID, arg.WorkDate)
 	var i GetAttendanceStatusOnRow
 	err := row.Scan(&i.Status, &i.ClockInAt)
+	return i, err
+}
+
+const getAutoClosedAttendance = `-- name: GetAutoClosedAttendance :one
+SELECT id, employee_id, work_date, shift_id, clock_in_at, clock_out_at, in_accuracy_m, face_score, risk_score, risk_flags, status, late_minutes, created_at, work_mode, location_id, worked_minutes, in_latitude, in_longitude, out_latitude, out_longitude, flexible_hours, review_by, reviewed_at, review_note, auto_clock_out, adjusted_by, adjusted_at, adjust_note FROM attendances
+WHERE employee_id = $1 AND clock_in_at IS NOT NULL AND auto_clock_out AND adjusted_at IS NULL AND status <> 'absent'
+ORDER BY work_date DESC LIMIT 1
+`
+
+// Presensi hari ini yang ditutup otomatis dan belum dicek SDM, agar Pejuang yang lembur tetap bisa
+// presensi pulang (D74).
+func (q *Queries) GetAutoClosedAttendance(ctx context.Context, employeeID uuid.UUID) (Attendance, error) {
+	row := q.db.QueryRow(ctx, getAutoClosedAttendance, employeeID)
+	var i Attendance
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.ShiftID,
+		&i.ClockInAt,
+		&i.ClockOutAt,
+		&i.InAccuracyM,
+		&i.FaceScore,
+		&i.RiskScore,
+		&i.RiskFlags,
+		&i.Status,
+		&i.LateMinutes,
+		&i.CreatedAt,
+		&i.WorkMode,
+		&i.LocationID,
+		&i.WorkedMinutes,
+		&i.InLatitude,
+		&i.InLongitude,
+		&i.OutLatitude,
+		&i.OutLongitude,
+		&i.FlexibleHours,
+		&i.ReviewBy,
+		&i.ReviewedAt,
+		&i.ReviewNote,
+		&i.AutoClockOut,
+		&i.AdjustedBy,
+		&i.AdjustedAt,
+		&i.AdjustNote,
+	)
 	return i, err
 }
 
@@ -1042,7 +1095,7 @@ SELECT e.id, e.nip, e.full_name, s.name AS subdivision_name, d.id AS division_id
         ORDER BY (extract(isodow FROM $1::date)::smallint = ANY (sh.work_days)) DESC, (sh.id = e.default_shift_id) DESC, sh.start_time LIMIT 1), '')::text AS shift_name,
        COALESCE((SELECT sh.work_days FROM employee_shift_set es JOIN shifts sh ON sh.id = es.shift_id WHERE es.employee_id = e.id
         ORDER BY (extract(isodow FROM $1::date)::smallint = ANY (sh.work_days)) DESC, (sh.id = e.default_shift_id) DESC, sh.start_time LIMIT 1), ARRAY[]::smallint[])::smallint[] AS work_days,
-       a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.work_mode,
+       a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.work_mode, COALESCE(a.auto_clock_out, false)::boolean AS auto_clock_out,
        l.name AS location_name, a.in_latitude, a.in_longitude, a.out_latitude, a.out_longitude
 FROM employees e
 JOIN subdivisions s ON s.id = e.subdivision_id
@@ -1074,6 +1127,7 @@ type ListAttendanceMonitorRow struct {
 	ClockOutAt      pgtype.Timestamptz
 	LateMinutes     pgtype.Int4
 	WorkMode        pgtype.Text
+	AutoClockOut    bool
 	LocationName    pgtype.Text
 	InLatitude      decimal.NullDecimal
 	InLongitude     decimal.NullDecimal
@@ -1104,6 +1158,7 @@ func (q *Queries) ListAttendanceMonitor(ctx context.Context, arg ListAttendanceM
 			&i.ClockOutAt,
 			&i.LateMinutes,
 			&i.WorkMode,
+			&i.AutoClockOut,
 			&i.LocationName,
 			&i.InLatitude,
 			&i.InLongitude,
@@ -1312,9 +1367,11 @@ func (q *Queries) ListEmployeeShifts(ctx context.Context, employeeID uuid.UUID) 
 }
 
 const listMyAttendance = `-- name: ListMyAttendance :many
-SELECT a.id, a.work_date, a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.worked_minutes, a.work_mode, a.auto_clock_out, l.name AS location_name
+SELECT a.id, a.work_date, a.status, a.clock_in_at, a.clock_out_at, a.late_minutes, a.worked_minutes, a.work_mode, a.auto_clock_out, l.name AS location_name,
+       COALESCE(to_char(sh.start_time, 'HH24:MI'), '')::text AS shift_start, COALESCE(to_char(sh.end_time, 'HH24:MI'), '')::text AS shift_end
 FROM attendances a
 LEFT JOIN office_locations l ON l.id = a.location_id
+LEFT JOIN shifts sh ON sh.id = a.shift_id
 WHERE a.employee_id = $1 AND a.work_date >= $2 AND a.work_date <= $3
 ORDER BY a.work_date DESC
 `
@@ -1336,6 +1393,8 @@ type ListMyAttendanceRow struct {
 	WorkMode      string
 	AutoClockOut  bool
 	LocationName  pgtype.Text
+	ShiftStart    string
+	ShiftEnd      string
 }
 
 func (q *Queries) ListMyAttendance(ctx context.Context, arg ListMyAttendanceParams) ([]ListMyAttendanceRow, error) {
@@ -1358,6 +1417,8 @@ func (q *Queries) ListMyAttendance(ctx context.Context, arg ListMyAttendancePara
 			&i.WorkMode,
 			&i.AutoClockOut,
 			&i.LocationName,
+			&i.ShiftStart,
+			&i.ShiftEnd,
 		); err != nil {
 			return nil, err
 		}

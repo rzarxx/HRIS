@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +27,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -46,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -61,12 +68,37 @@ private val BarMargin = 12.dp
  * Nol di luar [MainTabs]; layar lalu memakai tinggi navigation bar sistem.
  */
 val LocalBottomBarSpace = compositionLocalOf { 0.dp }
+val LocalHazeState = compositionLocalOf<HazeState?> { null }
+
+private val HeaderGlassStyle = HazeStyle(
+    backgroundColor = Hc.Canvas,
+    tint = HazeTint(Color.White.copy(alpha = 0.72f)),
+    blurRadius = 20.dp,
+    noiseFactor = 0f,
+    fallbackTint = HazeTint(Color.White.copy(alpha = 0.88f)),
+)
+
+/** Large title that collapses to a frosted sticky app bar as its scroll container moves. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CollapsingGlassHeader(title: String, scrollBehavior: TopAppBarScrollBehavior) {
+    val haze = LocalHazeState.current
+    LargeTopAppBar(
+        title = { Text(title, style = figmaText(26, FontWeight.Bold, Hc.Ink)) },
+        scrollBehavior = scrollBehavior,
+        colors = TopAppBarDefaults.largeTopAppBarColors(
+            containerColor = Color.Transparent,
+            scrolledContainerColor = Color.White.copy(alpha = 0.72f),
+        ),
+        modifier = if (haze == null) Modifier else Modifier.hazeEffect(haze, HeaderGlassStyle) { },
+    )
+}
 
 /** Jarak bawah untuk isi yang bisa digulir: di atas bottom bar kaca, atau di atas navigation bar sistem. */
 @Composable
 fun bottomContentSpace(extra: Dp = 0.dp): Dp {
     val bar = LocalBottomBarSpace.current
-    return if (bar > 0.dp) bar + extra else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + extra
+    return if (bar > 0.dp) maxOf(bar, 120.dp) + extra else maxOf(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), 120.dp) + extra
 }
 
 /** Total ruang yang dipakai bottom bar dari tepi bawah layar, termasuk navigation bar sistem. */
@@ -76,7 +108,7 @@ fun glassBarSpace(): Dp = BarHeight + BarMargin * 2 + WindowInsets.navigationBar
 // Putih hampir pekat dengan blur tipis di belakangnya: bersih seperti kartu, tetap terbaca di atas isi apa pun.
 private val GlassStyle = HazeStyle(
     backgroundColor = Hc.Canvas,
-    tint = HazeTint(Color.White.copy(alpha = 0.9f)),
+    tint = HazeTint(Color.White.copy(alpha = 0.72f)),
     blurRadius = 20.dp,
     noiseFactor = 0f,
     fallbackTint = HazeTint(Color.White.copy(alpha = 0.97f)),
@@ -93,6 +125,11 @@ fun GlassBottomBar(
     hazeState: HazeState,
     modifier: Modifier = Modifier,
     badges: Map<MainTab, Int> = emptyMap(),
+    pageProgress: Float = selected.ordinal.toFloat(),
+    onScrubDelta: (Float) -> Unit = {},
+    onScrubEnd: () -> Unit = {},
+    /** Modifier untuk pil bar itu sendiri (tanpa ruang tepi), mis. sasaran panduan fitur (D76). */
+    barModifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(BarHeight / 2)
     // Renderer pratinjau dan Paparazzi tidak mendukung RenderEffect; pakai tint pengganti di sana.
@@ -105,20 +142,34 @@ fun GlassBottomBar(
         contentAlignment = Alignment.Center,
     ) {
         BoxWithConstraints(
-            Modifier
+            barModifier
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .height(BarHeight)
                 .shadow(20.dp, shape, ambientColor = Hc.Shadow.copy(alpha = 0.06f), spotColor = Hc.Shadow.copy(alpha = 0.12f))
                 .clip(shape)
-                .hazeEffect(hazeState, GlassStyle) { if (preview) blurEnabled = false },
+                .border(1.dp, Color.White.copy(alpha = 0.85f), shape)
+                .hazeEffect(hazeState, GlassStyle) { if (preview) blurEnabled = false }
+                .pointerInput(Unit) {
+                    val tabWidthPx = size.width.toFloat() / MainTab.entries.size
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            onScrubDelta(-amount / tabWidthPx)
+                        },
+                        onDragEnd = onScrubEnd,
+                    )
+                },
         ) {
             val itemWidth = maxWidth / MainTab.entries.size
-            val indicatorX by animateDpAsState(itemWidth * selected.ordinal, tween(280), label = "indikator tab")
+            val progress = pageProgress.coerceIn(0f, MainTab.entries.lastIndex.toFloat())
+            val stretch = (kotlin.math.abs(pageProgress - progress) + kotlin.math.abs(progress - selected.ordinal)).coerceAtMost(0.5f) * 20
+            val indicatorWidth = itemWidth + stretch.dp
+            val indicatorX = itemWidth * progress - stretch.dp / 2
             Box(
                 Modifier
                     .offset(x = indicatorX)
-                    .width(itemWidth)
+                    .width(indicatorWidth)
                     .fillMaxHeight()
                     .padding(6.dp)
                     .clip(RoundedCornerShape(BarHeight / 2))
@@ -136,6 +187,7 @@ fun GlassBottomBar(
 @Composable
 private fun GlassTabItem(tab: MainTab, active: Boolean, badge: Int, modifier: Modifier, onClick: () -> Unit) {
     val color by animateColorAsState(if (active) Hc.BrandDeep else Hc.InkSoft, tween(200), label = "warna tab")
+    val iconSize by animateDpAsState(if (active) 24.dp else 22.dp, tween(220), label = "ukuran ikon tab")
     Column(
         modifier
             .fillMaxHeight()
@@ -153,7 +205,7 @@ private fun GlassTabItem(tab: MainTab, active: Boolean, badge: Int, modifier: Mo
         verticalArrangement = Arrangement.Center,
     ) {
         Box {
-            Icon(if (active) tab.selectedIcon else tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+            Icon(if (active) tab.selectedIcon else tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(iconSize))
             if (badge > 0) CountPill(badge, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp))
         }
         // Tinggi bar tetap, jadi label dibatasi 1,15x agar "Pengajuan" tidak terpotong di ukuran huruf besar.

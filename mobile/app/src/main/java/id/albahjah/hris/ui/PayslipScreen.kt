@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,10 +17,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,14 +102,18 @@ class PayslipController(private val repository: Repository, private val scope: C
 
 /** Tab Slip: daftar slip per periode, terbaru di atas. Tanpa jaringan, dipakai juga oleh tes screenshot. */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun PayslipListContent(slips: List<PayslipSummary>?, error: String?, onOpen: (PayslipSummary) -> Unit, onRetry: () -> Unit) {
-    LazyColumn(
-        Modifier.fillMaxSize().background(Hc.Canvas).statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentSpace(20.dp)),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        item { PageHeader("Slip ubar", "Rincian ubar per periode", ContentWidth) }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Column(Modifier.fillMaxSize().ambientCanvas().nestedScroll(scrollBehavior.nestedScrollConnection), horizontalAlignment = Alignment.CenterHorizontally) {
+        CollapsingGlassHeader("Slip ubar", scrollBehavior)
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentSpace(20.dp)),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+        item { Text("Rincian ubar per periode", style = figmaText(13, color = Hc.InkSoft), modifier = ContentWidth.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) }
         when {
             slips == null && error != null -> item {
                 FigmaCard(ContentWidth, title = "Slip ubar belum bisa dimuat", subtitle = error) {
@@ -119,7 +131,10 @@ fun PayslipListContent(slips: List<PayslipSummary>?, error: String?, onOpen: (Pa
                     )
                 }
             }
-            else -> items(slips, key = { it.id }) { slip -> PayslipRow(slip) { onOpen(slip) } }
+            else -> itemsIndexed(slips, key = { _, slip -> slip.id }) { index, slip ->
+                StaggeredReveal(index) { PayslipRow(slip) { onOpen(slip) } }
+            }
+        }
         }
     }
 }
@@ -138,7 +153,7 @@ private fun PayslipRow(slip: PayslipSummary, onClick: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Ubar bersih", style = figmaText(13, color = Hc.InkSoft), modifier = Modifier.weight(1f))
-            Text(rupiah(slip.net), style = figmaText(17, FontWeight.Bold))
+            Text("Rp •••••••", style = figmaText(17, FontWeight.Bold))
         }
     }
 }
@@ -163,6 +178,8 @@ fun PayslipDetailContent(
     onShare: () -> Unit,
     busy: Boolean = false,
 ) {
+    var amountsVisible by remember(slip.id) { mutableStateOf(false) }
+    val haptic = rememberConfirmHaptic()
     Column(Modifier.fillMaxSize().background(Fg.PageProfile)) {
         FigmaHeader("Slip ubar", onBack)
         Column(
@@ -173,10 +190,27 @@ fun PayslipDetailContent(
         ) {
             // Ringkasan: periode dan ubar bersih yang besar.
             FigmaCard(ContentWidth, gap = 6.dp) {
-                Text(periodName(slip.year, slip.month), style = figmaText(20, FontWeight.SemiBold), modifier = Modifier.semantics { heading() })
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(periodName(slip.year, slip.month), style = figmaText(20, FontWeight.SemiBold), modifier = Modifier.weight(1f).semantics { heading() })
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(
+                            role = androidx.compose.ui.semantics.Role.Button,
+                            onClickLabel = if (amountsVisible) "Sembunyikan jumlah ubar" else "Tampilkan jumlah ubar",
+                        ) { haptic(); amountsVisible = !amountsVisible },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (amountsVisible) HrisIcons.VisibilityOff else HrisIcons.Visibility,
+                            contentDescription = if (amountsVisible) "Sembunyikan jumlah ubar" else "Tampilkan jumlah ubar",
+                            tint = Hc.BrandDeep,
+                        )
+                    }
+                }
                 Text("Presensi ${dateRangeLabel(slip.startDate, slip.endDate)}", style = figmaText(13, color = Hc.InkSoft))
                 Text("Ubar bersih", style = figmaText(13, color = Hc.InkSoft), modifier = Modifier.padding(top = 8.dp))
-                Text(rupiah(slip.net), style = figmaText(30, FontWeight.Bold, Hc.BrandDeep, tracking = -0.4f))
+                AnimatedContent(amountsVisible, label = "privasi ubar") { visible ->
+                    Text(if (visible) rupiah(slip.net) else "Rp •••••••", style = figmaText(30, FontWeight.Bold, Hc.BrandDeep, tracking = -0.4f))
+                }
                 if (slip.netClamped) {
                     Text("Potongan melebihi pendapatan, ubar bersih dibulatkan ke Rp 0.", style = figmaText(12, color = Tone.Warning.content))
                 }
@@ -194,8 +228,8 @@ fun PayslipDetailContent(
                 if (a.lateMinutes > 0) Text("Total telat ${a.lateMinutes} menit", style = figmaText(12, color = Hc.InkSoft))
             }
 
-            ItemsCard("Pendapatan", slip.items.filter { it.kind == "earning" }, slip.gross, negative = false)
-            ItemsCard("Potongan", slip.items.filter { it.kind == "deduction" }, slip.deductions, negative = true)
+            ItemsCard("Pendapatan", slip.items.filter { it.kind == "earning" }, slip.gross, negative = false, amountsVisible = amountsVisible)
+            ItemsCard("Potongan", slip.items.filter { it.kind == "deduction" }, slip.deductions, negative = true, amountsVisible = amountsVisible)
 
             Column(ContentWidth.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FigmaPrimaryButton("Lihat PDF", onClick = onViewPdf, enabled = !busy)
@@ -233,7 +267,7 @@ fun payslipItemLabel(item: PayslipItem): String {
 }
 
 @Composable
-private fun ItemsCard(title: String, items: List<PayslipItem>, total: String, negative: Boolean) {
+private fun ItemsCard(title: String, items: List<PayslipItem>, total: String, negative: Boolean, amountsVisible: Boolean) {
     FigmaCard(ContentWidth, title = title, gap = 10.dp) {
         if (items.isEmpty()) {
             Text("Tidak ada", style = figmaText(14, color = Hc.InkSoft))
@@ -241,13 +275,17 @@ private fun ItemsCard(title: String, items: List<PayslipItem>, total: String, ne
         items.forEach { item ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(payslipItemLabel(item), style = figmaText(14, color = Fg.TextBody, lineHeight = 1.35f), modifier = Modifier.weight(1f))
-                Text(rupiah(item.amount), style = figmaText(14, FontWeight.Medium, if (negative) Fg.DangerText else Hc.Ink))
+                AnimatedContent(amountsVisible, label = "rincian ubar") { visible ->
+                    Text(if (visible) rupiah(item.amount) else "Rp •••••••", style = figmaText(14, FontWeight.Medium, if (negative) Fg.DangerText else Hc.Ink))
+                }
             }
         }
         Box(Modifier.fillMaxWidth().padding(top = 2.dp).background(Hc.Line).padding(top = 1.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Total ${title.lowercase()}", style = figmaText(14, FontWeight.SemiBold), modifier = Modifier.weight(1f))
-            Text(rupiah(total), style = figmaText(15, FontWeight.Bold, if (negative) Fg.DangerText else Hc.Ink))
+            AnimatedContent(amountsVisible, label = "total ubar") { visible ->
+                Text(if (visible) rupiah(total) else "Rp •••••••", style = figmaText(15, FontWeight.Bold, if (negative) Fg.DangerText else Hc.Ink))
+            }
         }
     }
 }

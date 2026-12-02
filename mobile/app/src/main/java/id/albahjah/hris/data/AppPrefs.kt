@@ -36,6 +36,27 @@ class AppPrefs(context: Context) {
     var footer by mutableStateOf(prefs.getString(KEY_FOOTER, null))
         private set
 
+    /** Intro fitur hanya ditampilkan sekali per instalasi aplikasi. */
+    val hasSeenIntroduction: Boolean
+        get() = prefs.getBoolean(KEY_INTRO_SEEN, false)
+
+    fun markIntroductionSeen() {
+        prefs.edit().putBoolean(KEY_INTRO_SEEN, true).apply()
+    }
+
+    /** Panduan fitur Beranda setelah login pertama (D76); bisa diulang dari Profil. */
+    var showHomeTour by mutableStateOf(!prefs.getBoolean(KEY_HOME_TOUR_SEEN, false))
+        private set
+
+    fun finishHomeTour() {
+        showHomeTour = false
+        prefs.edit().putBoolean(KEY_HOME_TOUR_SEEN, true).apply()
+    }
+
+    fun replayHomeTour() {
+        showHomeTour = true
+    }
+
     fun updateFontSize(size: FontSize) {
         fontSize = size
         fontScale = size.scale
@@ -59,5 +80,7 @@ class AppPrefs(context: Context) {
         const val KEY_FONT = "font_scale"
         const val KEY_FOOTER = "footer"
         const val KEY_POPUP = "popup_closed_"
+        const val KEY_INTRO_SEEN = "introduction_seen_v1"
+        const val KEY_HOME_TOUR_SEEN = "home_tour_seen_v1"
     }
 }

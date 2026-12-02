@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -341,7 +342,40 @@ class Repository(
         call { consent(ConsentInput("location", CONSENT_VERSION)) }
     }
 
-    suspend fun history(): List<AttendanceRecord> = cached(KEY_HISTORY, ListSerializer(AttendanceRecord.serializer())) { history().data }
+    /** Jadwal shift hari ini dari pemuatan riwayat terakhir (D75); dari cache bila sedang offline. */
+    var todayShift: TodayShift? = null
+        private set
+
+    suspend fun history(): List<AttendanceRecord> = cached(KEY_HISTORY, ListSerializer(AttendanceRecord.serializer())) {
+        val response = history()
+        todayShift = response.meta.todayShift
+        todayPlace = response.meta.todayPlace
+        withContext(Dispatchers.IO) {
+            cache?.put(KEY_TODAY_SHIFT, TodayShift.serializer().nullable, response.meta.todayShift)
+            cache?.put(KEY_TODAY_PLACE, TodayPlace.serializer().nullable, response.meta.todayPlace)
+        }
+        response.data
+    }.also {
+        if (offline.value != null) {
+            todayShift = cachedTodayShift()
+            todayPlace = cachedTodayPlace()
+        }
+    }
+
+    /** Tempat kerja hari ini dari pemuatan riwayat terakhir (D76). */
+    var todayPlace: TodayPlace? = null
+        private set
+
+    suspend fun cachedTodayPlace(): TodayPlace? =
+        withContext(Dispatchers.IO) { cache?.get(KEY_TODAY_PLACE, TodayPlace.serializer().nullable)?.value }
+
+    /** Memanaskan Play Integrity agar presensi tidak menunggu lama (D76). */
+    suspend fun warmUpIntegrity() {
+        identity?.warmUpIntegrity()
+    }
+
+    suspend fun cachedTodayShift(): TodayShift? =
+        withContext(Dispatchers.IO) { cache?.get(KEY_TODAY_SHIFT, TodayShift.serializer().nullable)?.value }
 
     /** Jenis cuti aktif beserta hak cuti tahun ini. */
     suspend fun leaveTypes(): List<LeaveType> = cached("leave_types", ListSerializer(LeaveType.serializer())) { leaveTypes().data }
@@ -495,5 +529,7 @@ class Repository(
     private companion object {
         const val KEY_ME = "me"
         const val KEY_HISTORY = "history"
+        const val KEY_TODAY_SHIFT = "today_shift"
+        const val KEY_TODAY_PLACE = "today_place"
     }
 }

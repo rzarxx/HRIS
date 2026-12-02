@@ -193,13 +193,41 @@ func TestClockInAndOut(t *testing.T) {
 			WorkedMinutes *int   `json:"worked_minutes"`
 			LocationName  string `json:"location_name"`
 			WorkMode      string `json:"work_mode"`
+			ShiftStart    string `json:"shift_start"`
+			ShiftEnd      string `json:"shift_end"`
 		} `json:"data"`
+		Meta struct {
+			TodayShift *struct {
+				Name    string `json:"name"`
+				Start   string `json:"start"`
+				End     string `json:"end"`
+				WorkDay bool   `json:"work_day"`
+			} `json:"today_shift"`
+			TodayPlace struct {
+				Mode      string `json:"mode"`
+				Locations []struct {
+					Name    string `json:"name"`
+					RadiusM int    `json:"radius_m"`
+				} `json:"locations"`
+			} `json:"today_place"`
+		} `json:"meta"`
 	}
 	if err := json.Unmarshal(res.body, &page); err != nil {
 		t.Fatal(err)
 	}
 	if len(page.Data) != 1 || page.Data[0].WorkedMinutes == nil || *page.Data[0].WorkedMinutes != 545 || page.Data[0].LocationName != "Kantor Pusat" || page.Data[0].WorkMode != "onsite" {
 		t.Errorf("riwayat: %s", res.body)
+	}
+	// Jam shift ikut di riwayat dan jadwal hari ini, untuk kartu Beranda (D75).
+	if page.Data[0].ShiftStart != "08:00" || page.Data[0].ShiftEnd != "17:00" {
+		t.Errorf("jam shift di riwayat: %s", res.body)
+	}
+	if ts := page.Meta.TodayShift; ts == nil || ts.Name != "Uji" || ts.Start != "08:00" || ts.End != "17:00" || !ts.WorkDay {
+		t.Errorf("jadwal shift hari ini: %s", res.body)
+	}
+	// Tempat kerja hari ini untuk cek area kantor di aplikasi (D76).
+	if tp := page.Meta.TodayPlace; tp.Mode != "onsite" || len(tp.Locations) != 1 || tp.Locations[0].Name != "Kantor Pusat" || tp.Locations[0].RadiusM != 100 {
+		t.Errorf("tempat kerja hari ini: %s", res.body)
 	}
 	f.hp.do(http.MethodGet, "/v1/attendance?from=2026-01-01&to=2026-11-30", nil).wantError(t, http.StatusBadRequest, "VALIDATION_FAILED")
 	f.hp.do(http.MethodGet, "/v1/attendance?from=salah", nil).wantError(t, http.StatusBadRequest, "VALIDATION_FAILED")

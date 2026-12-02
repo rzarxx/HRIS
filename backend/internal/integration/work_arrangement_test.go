@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"sync"
 	"testing"
@@ -37,6 +38,23 @@ func (f clockFixture) grant(t *testing.T, body map[string]any) arrangementRow {
 	return data[arrangementRow](t, f.sdm.do(http.MethodPost, path, body).want(t, http.StatusCreated))
 }
 
+// todayPlaceMode membaca mode tempat kerja hari ini dari meta riwayat presensi (D76).
+func todayPlaceMode(t *testing.T, f clockFixture) string {
+	t.Helper()
+	res := f.hp.do(http.MethodGet, "/v1/attendance", nil).want(t, http.StatusOK)
+	var page struct {
+		Meta struct {
+			TodayPlace struct {
+				Mode string `json:"mode"`
+			} `json:"today_place"`
+		} `json:"meta"`
+	}
+	if err := json.Unmarshal(res.body, &page); err != nil {
+		t.Fatal(err)
+	}
+	return page.Meta.TodayPlace.Mode
+}
+
 func (f clockFixture) clockInAt(t *testing.T, lat, lon float64) response {
 	t.Helper()
 	return f.hp.do(http.MethodPost, "/v1/attendance/clock-in", f.clockBody(f.challenge(t, "clock_in"), lat, lon))
@@ -65,7 +83,13 @@ func TestWFASkipsOnlyGeofence(t *testing.T) {
 	f := newClockFixture(t, options{}, "08:00", "17:00")
 	f.clockInAt(t, farLat, farLon).wantError(t, http.StatusUnprocessableEntity, "GEOFENCE_OUT")
 
+	if mode := todayPlaceMode(t, f); mode != "onsite" {
+		t.Errorf("mode sebelum WFA = %q", mode)
+	}
 	f.grant(t, map[string]any{"mode": "wfa", "starts_on": "2026-11-02", "reason": "Bekerja dari rumah"})
+	if mode := todayPlaceMode(t, f); mode != "wfa" {
+		t.Errorf("mode setelah WFA = %q", mode)
+	}
 
 	// Sinyal keras tetap ditolak walau WFA.
 	mock := f.clockBody(f.challenge(t, "clock_in"), farLat, farLon)
@@ -120,6 +144,9 @@ func TestArrangementFollowsWorkDate(t *testing.T) {
 func TestHybridOnsiteAndField(t *testing.T) {
 	f := newClockFixture(t, options{}, "08:00", "17:00")
 	f.grant(t, map[string]any{"mode": "hybrid", "starts_on": "2026-11-02", "reason": "Dinas luar"})
+	if mode := todayPlaceMode(t, f); mode != "field" {
+		t.Errorf("mode hybrid = %q", mode)
+	}
 
 	inside := data[placedClockIn](t, f.clockInAt(t, officeLat, officeLon).want(t, http.StatusCreated))
 	if inside.WorkMode != "onsite" || inside.OfficeLocation == nil || inside.OfficeLocation.Name != "Kantor Pusat" {

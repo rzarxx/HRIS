@@ -1216,11 +1216,21 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, meta]
                 properties:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/AttendanceRecord" }
+                  meta:
+                    type: object
+                    required: [today_shift, today_place]
+                    properties:
+                      today_place: { $ref: "#/components/schemas/TodayPlace" }
+                      today_shift:
+                        description: "Jadwal shift hari kerja saat ini untuk kartu Beranda (D75); null bila Pejuang belum punya shift."
+                        allOf:
+                          - $ref: "#/components/schemas/TodayShift"
+                        nullable: true
         "400": { $ref: "#/components/responses/ValidationFailed" }
   /v1/face/status:
     get:
@@ -3971,7 +3981,7 @@ components:
       type: object
       required:
         [employee_id, nip, full_name, division, subdivision, work_days, present, late, leave, leave_quota, leave_non_quota, leave_other,
-         leave_unpaid, leave_by_type, absent, review, late_minutes, worked_minutes, missed_clock_out]
+         leave_unpaid, leave_by_type, absent, review, late_minutes, worked_minutes, missed_clock_out, auto_clock_out]
       properties:
         employee_id: { type: string, format: uuid }
         nip: { type: string }
@@ -3997,6 +4007,7 @@ components:
         missed_clock_out:
           type: integer
           description: "Hari dengan presensi masuk tanpa presensi pulang yang batasnya (cutoff 04.00 esok hari, atau akhir shift malam + 4 jam) sudah lewat. Alpha hasil Review Presensi tidak dihitung."
+        auto_clock_out: { type: integer, description: "Hari dengan jam pulang yang diisi sistem karena lupa presensi pulang (D69, D74)" }
     AttendanceReportLeaveType:
       type: object
       required: [leave_type_id, code, name, quota_kind, paid, days]
@@ -4125,9 +4136,43 @@ components:
         clock_out_at: { type: string, format: date-time }
         worked_minutes: { type: integer }
         requires_review: { type: boolean }
+    TodayPlace:
+      type: object
+      description: "Tempat kerja hari ini untuk cek area kantor langsung di aplikasi (D76). Server tetap menentukan hasil akhir saat presensi."
+      required: [mode, locations]
+      properties:
+        mode:
+          type: string
+          enum: [onsite, wfa, field]
+          description: "onsite wajib di area kantor; wfa bebas lokasi; field boleh di luar area (dinas luar)"
+        locations:
+          type: array
+          items: { $ref: "#/components/schemas/PlaceOffice" }
+    PlaceOffice:
+      type: object
+      required: [id, name, latitude, longitude, radius_m, polygon]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        latitude: { type: number }
+        longitude: { type: number }
+        radius_m: { type: integer }
+        polygon:
+          type: array
+          description: "Kosong bila area berupa lingkaran radius"
+          items: { $ref: "#/components/schemas/GeoPoint" }
+    TodayShift:
+      type: object
+      required: [name, start, end, work_day, holiday]
+      properties:
+        name: { type: string }
+        start: { type: string, description: "HH:MM WIB" }
+        end: { type: string, description: "HH:MM WIB" }
+        work_day: { type: boolean, description: "Hari ini termasuk hari kerja shift" }
+        holiday: { type: boolean }
     AttendanceRecord:
       type: object
-      required: [id, work_date, status, clock_in_at, clock_out_at, late_minutes, worked_minutes, work_mode, location_name, auto_clock_out]
+      required: [id, work_date, status, clock_in_at, clock_out_at, late_minutes, worked_minutes, work_mode, location_name, auto_clock_out, shift_start, shift_end]
       properties:
         id: { type: string, format: uuid }
         work_date: { type: string, format: date }
@@ -4139,6 +4184,8 @@ components:
         work_mode: { type: string, enum: [onsite, wfa, field] }
         location_name: { type: string, nullable: true }
         auto_clock_out: { type: boolean, description: "Presensi pulang ditutup sistem karena lupa absen pulang (D69)" }
+        shift_start: { type: string, nullable: true, description: "Jam mulai shift hari itu, HH:MM WIB; kosong bila tanpa shift (D75)" }
+        shift_end: { type: string, nullable: true, description: "Jam akhir shift hari itu, HH:MM WIB (D75)" }
     DeviceStatus:
       type: string
       enum: [pending, approved, revoked]
@@ -4236,7 +4283,7 @@ components:
         employee_count: { type: integer }
     AttendanceMonitorItem:
       type: object
-      required: [employee_id, employee_name, nip, subdivision_name, division_id, division_name, shift_name, scheduled, status, clock_in_at, clock_out_at, late_minutes, work_mode, location_name, in_latitude, in_longitude, out_latitude, out_longitude]
+      required: [employee_id, employee_name, nip, subdivision_name, division_id, division_name, shift_name, scheduled, status, clock_in_at, clock_out_at, auto_clock_out, late_minutes, work_mode, location_name, in_latitude, in_longitude, out_latitude, out_longitude]
       properties:
         employee_id: { type: string, format: uuid }
         employee_name: { type: string }
@@ -4249,6 +4296,7 @@ components:
         status: { type: string, nullable: true, enum: [present, late, absent, leave, review], description: Kosong berarti belum ada presensi }
         clock_in_at: { type: string, format: date-time, nullable: true }
         clock_out_at: { type: string, format: date-time, nullable: true }
+        auto_clock_out: { type: boolean, description: "Jam pulang diisi sistem karena lupa presensi pulang (D69, D74)" }
         late_minutes: { type: integer }
         work_mode: { type: string, nullable: true, enum: [onsite, wfa, field] }
         location_name: { type: string, nullable: true }

@@ -1,9 +1,22 @@
 package id.albahjah.hris.ui
 
+import android.view.HapticFeedbackConstants
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -29,6 +43,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,6 +62,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -55,6 +76,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.animation.core.animateDpAsState
 
 /**
  * Nama warna lama dari kit Figma, kini menunjuk ke token Soft UI di [Hc] agar aplikasi hanya punya
@@ -92,6 +116,7 @@ fun figmaText(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = 
         fontFamily = Jakarta,
         fontSize = size.sp,
         fontWeight = weight,
+        fontFeatureSettings = "\"tnum\"",
         color = color,
         lineHeight = lineHeight?.let { (size * it).sp } ?: TextUnit.Unspecified,
         letterSpacing = tracking.sp,
@@ -111,6 +136,7 @@ fun FigmaPrimaryButton(
     danger: Boolean = false,
 ) {
     val active = enabled && !loading
+    val view = LocalView.current
     val fill = when {
         !enabled && !loading -> Hc.Field
         danger -> Hc.Danger
@@ -124,10 +150,14 @@ fun FigmaPrimaryButton(
     Box(
         modifier
             .fillMaxWidth()
+            .shadow(10.dp, ControlShape, ambientColor = Hc.Brand.copy(alpha = 0.10f), spotColor = Hc.Brand.copy(alpha = 0.22f))
             .heightIn(min = 52.dp)
             .clip(ControlShape)
             .background(fill)
-            .clickable(enabled = active, role = Role.Button, onClick = onClick)
+            .clickable(enabled = active, role = Role.Button) {
+                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                onClick()
+            }
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -238,7 +268,8 @@ fun FigmaCard(
             .fillMaxWidth()
             .softShadow()
             .clip(CardShape)
-            .background(Hc.Surface)
+            .background(Color.White.copy(alpha = 0.78f))
+            .border(1.dp, Color.White.copy(alpha = 0.9f), CardShape)
             .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
             .padding(start = 20.dp, end = 20.dp, top = top, bottom = bottom),
         verticalArrangement = Arrangement.spacedBy(gap),
@@ -250,6 +281,84 @@ fun FigmaCard(
             }
         }
         content()
+    }
+}
+
+/** Press scale, bounded Material ripple, and light selection haptics for tappable tiles. */
+@Composable
+fun TactileWrapper(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = if (pressed) tween(110) else spring(dampingRatio = 0.58f),
+        label = "tactile press",
+    )
+    val view = LocalView.current
+    Box(
+        modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button) {
+                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                onClick()
+            },
+        content = content,
+    )
+}
+
+/** Small fade and upward reveal; the first six rows enter with a 35ms stagger. */
+@Composable
+fun StaggeredReveal(index: Int, content: @Composable () -> Unit) {
+    var visible by remember(index) { mutableStateOf(false) }
+    LaunchedEffect(index) {
+        delay((index.coerceAtMost(5) * 35L))
+        visible = true
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 12 },
+        label = "list reveal",
+    ) { content() }
+}
+
+/**
+ * Tombol presensi utama: cukup ditekan, bukan digeser (permintaan pemilik proyek). Bentuk pil hijau dengan ikon jam
+ * dan tulisan di tengah (tanpa kenop agar tidak terlihat seperti tombol geser), mengecil saat ditekan, dan bergetar.
+ */
+@Composable
+fun AttendanceActionButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    val view = LocalView.current
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed && enabled) 0.97f else 1f, label = "press")
+    Box(
+        Modifier.fillMaxWidth().height(58.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(32.dp))
+            .background(if (enabled) Hc.Primary else Hc.Field)
+            .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button) {
+                view.performHapticFeedback(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Tanpa kenop atau panah agar tidak terlihat seperti tombol geser; cukup satu ketukan.
+        Row(
+            Modifier.padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(FigmaIcons.ClockBold, contentDescription = null, tint = if (enabled) Hc.OnPrimary else Hc.InkMuted, modifier = Modifier.size(20.dp))
+            Text(
+                text,
+                style = figmaText(15, FontWeight.Bold, if (enabled) Hc.OnPrimary else Hc.InkMuted),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

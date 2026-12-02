@@ -1,7 +1,9 @@
 package id.albahjah.hris.ui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -15,14 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -255,6 +254,7 @@ fun BoxScope.AnnouncementPopupContent(
 }
 
 /** Pop-up pengumuman yang terhubung ke server; [onClose] dipanggil setelah dibaca atau ditunda. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun BoxScope.AnnouncementPopup(
     controller: AnnouncementsController,
@@ -282,32 +282,6 @@ fun BoxScope.AnnouncementPopup(
 
 // ---------------------------------------------------------------------------------------------
 // Banner di Beranda
-
-/** Kartu banner pengumuman di Beranda: latar mint lembut, ketuk untuk membaca selengkapnya. */
-@Composable
-fun AnnouncementBanner(item: MyAnnouncement, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(CardShape)
-            .background(Hc.BrandSoft)
-            .clickable(onClickLabel = "Baca pengumuman", onClick = onClick)
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Hc.Surface), contentAlignment = Alignment.Center) {
-            Icon(FigmaIcons.MessageText, contentDescription = null, tint = Hc.Brand, modifier = Modifier.size(20.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Pengumuman", style = figmaText(12, FontWeight.SemiBold, Hc.BrandDeep), modifier = Modifier.weight(1f))
-                if (item.readAt == null) NewChip()
-            }
-            Text(item.title, style = figmaText(15, FontWeight.SemiBold, Hc.Ink, lineHeight = 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(item.body, style = figmaText(13, color = Hc.InkSoft, lineHeight = 1.4f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
 
 @Composable
 private fun NewChip() {
@@ -417,12 +391,15 @@ fun AnnouncementDetailContent(
 
 /** Halaman detail yang terhubung ke server. */
 @Composable
+@OptIn(ExperimentalSharedTransitionApi::class)
 fun AnnouncementDetailScreen(
     controller: AnnouncementsController,
     item: MyAnnouncement,
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
     onAttachment: (AnnouncementAttachment) -> Unit = {},
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val flow = rememberReadFlow(controller, item)
     val wait = flow.wait?.let { rememberCountdown(item.id to it, it) }
@@ -435,7 +412,14 @@ fun AnnouncementDetailScreen(
         onRead = { flow.read(item) { onMessage("Terima kasih, pengumuman ditandai sudah dibaca.") } },
         onAttachment = onAttachment,
         attachmentContent = { attachment ->
-            InlineAttachment(item.id, attachment, load = { controller.attachment(item.id, attachment.id) }, onExpand = { onAttachment(attachment) })
+            InlineAttachment(
+                item.id,
+                attachment,
+                load = { controller.attachment(item.id, attachment.id) },
+                onExpand = { onAttachment(attachment) },
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+            )
         },
     )
 }

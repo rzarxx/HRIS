@@ -1,9 +1,23 @@
 package id.albahjah.hris.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import id.albahjah.hris.data.TodayPlace
+import id.albahjah.hris.location.AreaStatus
+import id.albahjah.hris.location.Fix
+import id.albahjah.hris.location.LocationReader
+import id.albahjah.hris.location.areaStatus
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
@@ -31,11 +46,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import id.albahjah.hris.BuildConfig
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import id.albahjah.hris.data.AnnouncementAttachment
@@ -43,6 +62,7 @@ import id.albahjah.hris.data.AppNotification
 import id.albahjah.hris.data.AppVersion
 import id.albahjah.hris.data.UpdateLevel
 import id.albahjah.hris.data.AttendanceRecord
+import id.albahjah.hris.data.TodayShift
 import id.albahjah.hris.data.FontSize
 import id.albahjah.hris.data.Me
 import id.albahjah.hris.data.MyAnnouncement
@@ -51,6 +71,7 @@ import id.albahjah.hris.data.PayslipSummary
 import id.albahjah.hris.data.Repository
 import id.albahjah.hris.data.toApiError
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 
@@ -62,6 +83,7 @@ private enum class SubPage { PersonalData, Children, Password, FontSize }
  * dengan navigasi bawah Figma.
  */
 @Composable
+@OptIn(ExperimentalSharedTransitionApi::class)
 fun MainScreen(
     repository: Repository,
     crash: String?,
@@ -70,6 +92,8 @@ fun MainScreen(
     onLoggedOut: () -> Unit,
     /** Memulai pembaruan: Play in-app update bila terpasang dari Play Store, selain itu membuka tautan (D63). */
     onStartUpdate: (String) -> Unit = {},
+    /** Pembaca lokasi untuk cek area kantor langsung di Beranda (D76); null di pratinjau. */
+    location: LocationReader? = null,
 ) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -79,9 +103,15 @@ fun MainScreen(
     var me by remember { mutableStateOf<Me?>(null) }
     var records by remember { mutableStateOf<List<AttendanceRecord>?>(null) }
     var historyError by remember { mutableStateOf<String?>(null) }
+    var todayShift by remember { mutableStateOf<TodayShift?>(null) }
+    var todayPlace by remember { mutableStateOf<TodayPlace?>(null) }
+    // Posisi terakhir untuk cek area kantor; null saat belum terbaca.
+    var areaFix by remember { mutableStateOf<Fix?>(null) }
+    var areaReadFailed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var reload by remember { mutableIntStateOf(0) }
+    var captureNeedsRefresh by remember { mutableStateOf(false) }
     val requests = remember(repository) { RequestsController(repository, scope) }
     var requestsView by rememberSaveable { mutableStateOf(RequestsView.Mine) }
     var openLeaveId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -127,6 +157,8 @@ fun MainScreen(
         // Tampilkan salinan terakhir lebih dulu agar beranda tidak kosong saat server lambat atau offline (D62).
         if (me == null) me = repository.cachedMe()
         if (records == null) records = repository.cachedHistory()
+        if (todayShift == null) todayShift = repository.cachedTodayShift()
+        if (todayPlace == null) todayPlace = repository.cachedTodayPlace()
         loading = true
         error = null
         historyError = null
@@ -135,6 +167,8 @@ fun MainScreen(
             // Kegagalan riwayat tidak menghalangi presensi; tab Presensi menampilkan pesannya sendiri.
             try {
                 records = repository.history()
+                todayShift = repository.todayShift
+                todayPlace = repository.todayPlace
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -168,7 +202,7 @@ fun MainScreen(
                 SecondaryButton("Keluar", onClick = logout)
             }
         } else {
-            CenterMessage(title = "Memuat data Anda", body = null, loading = true)
+            MainLoadingContent()
         }
         return
     }
@@ -177,13 +211,59 @@ fun MainScreen(
     // depan layar, karena notifikasi push belum ada. Tunda "Nanti saja" berakhir di sini. Efek ini berada di
     // atas halaman sub (Data pribadi, Ganti kata sandi) agar tetap berjalan walau halaman itu sedang dibuka.
     val canPayslip = "payslip:read" in current.permissions
+    // Cek area kantor langsung (D76). Izin lokasi bisa diminta dari chip di kartu shift.
+    val context = LocalContext.current
+    var locationAsked by remember { mutableIntStateOf(0) }
+    // Dihitung ulang setelah izin diminta dan setiap aplikasi kembali ke depan (izin bisa diubah di pengaturan).
+    val locationGranted = remember(locationAsked) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        locationAsked++
+        if (ok && location != null) scope.launch { location.recent()?.let { areaFix = it } ?: run { areaReadFailed = true } }
+    }
+    val area: AreaStatus? = when {
+        location == null || todayPlace == null -> null
+        todayPlace?.mode == "wfa" -> AreaStatus.Anywhere
+        todayPlace?.locations.isNullOrEmpty() -> null
+        !locationGranted -> AreaStatus.NoPermission
+        areaFix != null -> areaFix?.let { areaStatus(todayPlace, it.latitude, it.longitude) }
+        areaReadFailed -> AreaStatus.Unavailable
+        else -> AreaStatus.Checking
+    }
+    var currentTime by remember { mutableStateOf(ZonedDateTime.now(Wib)) }
     LifecycleResumeEffect(announcements) {
+        currentTime = ZonedDateTime.now(Wib)
+        if (captureNeedsRefresh) {
+            captureNeedsRefresh = false
+            reload++
+        }
         postponed = emptySet()
         val job = scope.launch { announcements.poll() }
+        val clockJob = scope.launch {
+            while (true) {
+                delay(30_000)
+                currentTime = ZonedDateTime.now(Wib)
+            }
+        }
         // Slip baru terbit dicek setiap aplikasi kembali ke depan (belum ada notifikasi push, D68).
         if (canPayslip) payslips.refresh()
         notices.refresh()
-        onPauseOrDispose { job.cancel() }
+        // Play Integrity dipanaskan agar presensi tidak menunggu lama (D76).
+        scope.launch { repository.warmUpIntegrity() }
+        locationAsked++
+        // Posisi dibaca saat Beranda tampil lalu tiap 45 detik, hanya bila izin lokasi sudah ada (D76).
+        val areaJob = scope.launch {
+            while (location != null) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    val fix = location.recent()
+                    areaReadFailed = fix == null
+                    if (fix != null) areaFix = fix
+                }
+                delay(45_000)
+            }
+        }
+        onPauseOrDispose { job.cancel(); clockJob.cancel(); areaJob.cancel() }
     }
 
     // Foto profil diunduh sekali per versi (photo_updated_at) lalu dipakai Beranda, Profil, dan Data pribadi.
@@ -243,7 +323,7 @@ fun MainScreen(
     }
 
     if (tab != MainTab.Home) BackHandler { tab = MainTab.Home }
-    val now = ZonedDateTime.now(Wib)
+    val now = currentTime
     val openLeave = openLeaveId?.let { id -> requests.data.leaves?.firstOrNull { it.id == id } }
     val openAnnouncement = openAnnouncementId?.let { id -> announcements.items?.firstOrNull { it.id == id } }
     val openPayslip = openPayslipId?.let { id -> payslips.items?.firstOrNull { it.id == id } }
@@ -271,9 +351,39 @@ fun MainScreen(
                 onViewPdf = { viewingSlip = it },
                 onMessage = notify,
             )
-        } else if (shownFile != null) {
-            BackHandler { viewing = null }
-            AttachmentViewerScreen(repository, shownFile.first, shownFile.second, onBack = { viewing = null })
+        } else if (shownFile != null || (openLeave == null && openAnnouncement != null)) {
+            SharedTransitionLayout {
+                AnimatedContent(targetState = shownFile != null, label = "detail pengumuman ke lampiran") { showAttachment ->
+                    if (showAttachment) {
+                        val file = viewing
+                        if (file != null) {
+                            BackHandler { viewing = null }
+                            AttachmentViewerScreen(
+                                repository = repository,
+                                announcementId = file.first,
+                                attachment = file.second,
+                                onBack = { viewing = null },
+                                sharedTransitionScope = this@SharedTransitionLayout,
+                                animatedVisibilityScope = this@AnimatedContent,
+                            )
+                        }
+                    } else {
+                        val announcement = openAnnouncement
+                        if (announcement != null) {
+                            BackHandler { openAnnouncementId = null }
+                            AnnouncementDetailScreen(
+                                controller = announcements,
+                                item = announcement,
+                                onBack = { openAnnouncementId = null },
+                                onMessage = notify,
+                                onAttachment = { viewing = announcement.id to it },
+                                sharedTransitionScope = this@SharedTransitionLayout,
+                                animatedVisibilityScope = this@AnimatedContent,
+                            )
+                        }
+                    }
+                }
+            }
         } else if (openLeave != null) {
             BackHandler { openLeaveId = null }
             LeaveDetailScreen(
@@ -281,15 +391,6 @@ fun MainScreen(
                 leave = openLeave,
                 onBack = { openLeaveId = null },
                 onMessage = { openLeaveId = null; notify(it) },
-            )
-        } else if (openAnnouncement != null) {
-            BackHandler { openAnnouncementId = null }
-            AnnouncementDetailScreen(
-                controller = announcements,
-                item = openAnnouncement,
-                onBack = { openAnnouncementId = null },
-                onMessage = notify,
-                onAttachment = { viewing = openAnnouncement.id to it },
             )
         } else if (announcementList) {
             BackHandler { announcementList = false }
@@ -299,13 +400,19 @@ fun MainScreen(
             onTab = { tab = it },
             me = current,
             records = records,
+            todayShift = todayShift,
+            area = area,
+            onRequestLocation = { locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
             historyError = historyError,
             now = now,
             refreshing = loading,
             crash = crash,
             onCopyCrash = { crash?.let { clipboard.setText(AnnotatedString(it)) } },
             onDismissCrash = onDismissCrash,
-            onCapture = onCapture,
+            onCapture = { purpose ->
+                captureNeedsRefresh = true
+                onCapture(purpose)
+            },
             onRefresh = { if (!loading) reload++ },
             onPersonalData = { sub = SubPage.PersonalData },
             onChangePassword = { sub = SubPage.Password },
@@ -316,6 +423,7 @@ fun MainScreen(
             onUpdate = { appUpdate?.let { onStartUpdate(it.version.storeUrl) } },
             onCheckUpdate = checkUpdate,
             fontSize = repository.prefs.fontSize,
+            onMessage = notify,
             onFontSize = { sub = SubPage.FontSize },
             requests = RequestsUi(
                 data = requests.data,
@@ -340,6 +448,10 @@ fun MainScreen(
                 onRefresh = { payslips.refresh() },
             ),
             notifications = notices.unreadRequests,
+            // Tunggu pop-up pengumuman selesai agar panduan tidak bertumpuk dengannya.
+            showTour = repository.prefs.showHomeTour && popup == null && !current.mustChangePassword,
+            onTourDone = { repository.prefs.finishHomeTour() },
+            onTour = { repository.prefs.replayHomeTour(); tab = MainTab.Home },
             onNotification = {
                 // Approver langsung ke kotak Persetujuan; pemohon ke daftar pengajuannya.
                 notices.markRead(it.id)
@@ -387,6 +499,15 @@ fun MainScreen(
                 // glassBarSpace sudah termasuk navigation bar sistem.
                 if (!onSubPage) Modifier.padding(bottom = glassBarSpace()) else Modifier.navigationBarsPadding().padding(bottom = 16.dp),
             ),
+            snackbar = { data ->
+                Snackbar(
+                    data,
+                    modifier = Modifier.padding(horizontal = 20.dp).shadow(16.dp, RoundedCornerShape(32.dp)),
+                    shape = RoundedCornerShape(32.dp),
+                    containerColor = Color.White.copy(alpha = 0.88f),
+                    contentColor = Hc.Ink,
+                )
+            },
         )
         if (askLogout) {
             BackHandler { askLogout = false }
@@ -411,6 +532,9 @@ fun MainTabs(
     onTab: (MainTab) -> Unit,
     me: Me,
     records: List<AttendanceRecord>?,
+    todayShift: TodayShift? = null,
+    area: AreaStatus? = null,
+    onRequestLocation: () -> Unit = {},
     historyError: String?,
     now: ZonedDateTime,
     refreshing: Boolean,
@@ -437,20 +561,61 @@ fun MainTabs(
     payslips: PayslipUi = PayslipUi(),
     notifications: List<AppNotification> = emptyList(),
     onNotification: (AppNotification) -> Unit = {},
+    onMessage: (String) -> Unit = {},
+    showTour: Boolean = false,
+    onTourDone: () -> Unit = {},
+    /** Langkah awal panduan; hanya untuk gambar layar. */
+    tourStartStep: Int = 0,
+    onTour: () -> Unit = {},
 ) {
     // Isi tab menjadi sumber blur; bottom bar kaca mengambang di atasnya.
+    val scope = rememberCoroutineScope()
     val haze = remember { HazeState() }
+    val pagerState = rememberPagerState(initialPage = tab.ordinal, pageCount = { MainTab.entries.size })
+    val view = LocalView.current
+    var previousPage by remember { mutableIntStateOf(tab.ordinal) }
+    var syncingTab by remember { mutableStateOf(false) }
+    LaunchedEffect(tab) {
+        if (pagerState.currentPage != tab.ordinal) {
+            syncingTab = true
+            pagerState.animateScrollToPage(tab.ordinal)
+            syncingTab = false
+        }
+    }
+    LaunchedEffect(pagerState.currentPage) {
+        val selected = MainTab.entries[pagerState.currentPage]
+        if (pagerState.currentPage != previousPage) {
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+            previousPage = pagerState.currentPage
+        }
+        if (!syncingTab && selected != tab) onTab(selected)
+    }
     val pending = if (requests.canApprove) requests.data.pending?.size ?: 0 else 0
-    Box(Modifier.fillMaxSize().background(Fg.Page)) {
+    if (tab == MainTab.Profile || tab == MainTab.Payslip) SecureScreen()
+    val tourTargets = remember { TourTargets() }
+    Box(Modifier.fillMaxSize().ambientCanvas()) {
+      CompositionLocalProvider(LocalTourTargets provides tourTargets) {
         Box(Modifier.fillMaxSize().hazeSource(haze)) {
-          CompositionLocalProvider(LocalBottomBarSpace provides glassBarSpace()) {
+          CompositionLocalProvider(
+              LocalBottomBarSpace provides glassBarSpace(),
+              LocalHazeState provides haze,
+          ) {
             // Peralihan tab singkat agar perpindahan tidak terasa melompat (MASTER.md §10.2: minim animasi).
-            Crossfade(targetState = tab, animationSpec = tween(160), label = "tab") { shown ->
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 0,
+                key = { MainTab.entries[it].name },
+            ) { page ->
+            val shown = MainTab.entries[page]
             when (shown) {
                 MainTab.Home -> RefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) {
                     HomeContent(
                         me = me,
                         today = records?.firstOrNull { it.workDate == now.toLocalDate().toString() },
+                        todayShift = todayShift,
+                        area = area,
+                        onRequestLocation = onRequestLocation,
                         now = now,
                         refreshing = refreshing,
                         crash = crash,
@@ -461,7 +626,13 @@ fun MainTabs(
                         onRefresh = onRefresh,
                         onLogout = onLogout,
                         pendingApprovals = pending,
-                        onRequests = { onTab(MainTab.Requests) },
+                        onRequests = { requests.onView(RequestsView.Mine); onTab(MainTab.Requests) },
+                        canApprove = requests.canApprove,
+                        onApprovals = { requests.onView(RequestsView.Inbox); onTab(MainTab.Requests) },
+                        onProfile = { onTab(MainTab.Profile) },
+                        onPersonalData = onPersonalData,
+                        onChildren = onChildren,
+                        onChangePassword = onChangePassword,
                         announcements = announcements,
                         onAnnouncement = onAnnouncement,
                         onAnnouncements = onAnnouncements,
@@ -482,7 +653,6 @@ fun MainTabs(
                 }
                 MainTab.Requests -> RequestsContent(requests, now)
                 MainTab.Payslip -> {
-                    SecureScreen()
                     if (payslips.enabled) {
                         RefreshBox(payslips.loading && payslips.items != null, payslips.onRefresh, Modifier.fillMaxSize()) {
                             PayslipListContent(payslips.items, payslips.error, onOpen = payslips.onOpen, onRetry = payslips.onRefresh)
@@ -496,7 +666,6 @@ fun MainTabs(
                     }
                 }
                 MainTab.Profile -> {
-                    SecureScreen()
                     ProfileContent(
                         me = me,
                         version = BuildConfig.VERSION_NAME,
@@ -509,6 +678,8 @@ fun MainTabs(
                         onFontSize = onFontSize,
                         footer = footer,
                         onChildren = onChildren,
+                        onMessage = onMessage,
+                        onTour = onTour,
                     )
                 }
             }
@@ -517,7 +688,22 @@ fun MainTabs(
         }
         // Isi yang digulir tidak menembus jam dan ikon status bar.
         StatusBarScrim()
-        GlassBottomBar(tab, onTab, haze, Modifier.align(Alignment.BottomCenter), badges = mapOf(MainTab.Requests to pending, MainTab.Payslip to if (payslips.enabled) payslips.unread else 0))
+        GlassBottomBar(
+            selected = tab,
+            onSelect = onTab,
+            hazeState = haze,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            barModifier = Modifier.tourTarget(tourTargets, TourKeys.Nav, corner = 32.dp, pad = 6.dp),
+            badges = mapOf(MainTab.Requests to pending, MainTab.Payslip to if (payslips.enabled) payslips.unread else 0),
+            pageProgress = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+            onScrubDelta = { delta -> pagerState.dispatchRawDelta(delta * pagerState.layoutInfo.pageSize) },
+            onScrubEnd = { scope.launch { pagerState.animateScrollToPage(pagerState.targetPage) } },
+        )
+      }
+        // Panduan fitur setelah login pertama (D76), hanya di Beranda.
+        if (showTour && tab == MainTab.Home && pagerState.currentPage == MainTab.Home.ordinal) {
+            FeatureTour(tourTargets, onDone = onTourDone, startStep = tourStartStep)
+        }
     }
 }
 

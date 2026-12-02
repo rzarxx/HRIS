@@ -27,6 +27,7 @@ type MonitorItem struct {
 	Status          *string  `json:"status"`
 	ClockInAt       *string  `json:"clock_in_at"`
 	ClockOutAt      *string  `json:"clock_out_at"`
+	AutoClockOut    bool     `json:"auto_clock_out"` // jam pulang diisi sistem (D69, D74)
 	LateMinutes     int32    `json:"late_minutes"`
 	WorkMode        *string  `json:"work_mode"`
 	LocationName    *string  `json:"location_name"`
@@ -74,7 +75,7 @@ func (s *Service) Monitor(ctx context.Context, dateRaw, divisionRaw string) ([]M
 			DivisionID: r.DivisionID.String(), DivisionName: r.DivisionName, ShiftName: pgconv.TextPtr(pgtype.Text{String: r.ShiftName, Valid: r.ShiftName != ""}),
 			Scheduled:  !holiday && r.ShiftName != "" && IsWorkDay(date, Schedule{WorkDays: r.WorkDays}),
 			ClockInAt:  pgconv.TimeString(r.ClockInAt),
-			ClockOutAt: pgconv.TimeString(r.ClockOutAt), LateMinutes: r.LateMinutes.Int32, WorkMode: pgconv.TextPtr(r.WorkMode),
+			ClockOutAt: pgconv.TimeString(r.ClockOutAt), AutoClockOut: r.AutoClockOut, LateMinutes: r.LateMinutes.Int32, WorkMode: pgconv.TextPtr(r.WorkMode),
 			LocationName: pgconv.TextPtr(r.LocationName), InLatitude: floatPtr(r.InLatitude), InLongitude: floatPtr(r.InLongitude),
 			OutLatitude: floatPtr(r.OutLatitude), OutLongitude: floatPtr(r.OutLongitude),
 		}

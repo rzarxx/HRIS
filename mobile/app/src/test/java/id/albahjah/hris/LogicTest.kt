@@ -3,6 +3,10 @@ package id.albahjah.hris
 import id.albahjah.hris.data.Payslip
 import id.albahjah.hris.data.PayslipItem
 import id.albahjah.hris.ui.dateRangeLabel
+import id.albahjah.hris.data.AttendanceRecord
+import id.albahjah.hris.ui.Tone
+import id.albahjah.hris.ui.todayMessage
+import id.albahjah.hris.ui.workProgress
 import id.albahjah.hris.ui.payslipFileName
 import id.albahjah.hris.ui.payslipItemLabel
 import id.albahjah.hris.ui.periodName
@@ -364,6 +368,10 @@ class UiLogicTest {
         assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_IN, id.albahjah.hris.ui.clockAction(me, null).purpose)
         assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_OUT, id.albahjah.hris.ui.clockAction(me, inOnly).purpose)
         assertEquals(null, id.albahjah.hris.ui.clockAction(me, inOnly.copy(clockOutAt = "2026-11-09T10:00:00Z")).purpose)
+        // Pulang otomatis: masih bisa presensi pulang asli (lembur), dengan keterangan jam otomatisnya (D74).
+        val auto = id.albahjah.hris.ui.clockAction(me, inOnly.copy(clockOutAt = "2026-11-09T10:00:00Z", autoClockOut = true))
+        assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_OUT, auto.purpose)
+        assertTrue(auto.note!!.startsWith("Pulang otomatis tercatat 17"))
         assertEquals(id.albahjah.hris.data.PURPOSE_FACE_ENROLL, id.albahjah.hris.ui.clockAction(me.copy(faceEnrolled = false), null).purpose)
         assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(deviceStatus = "pending"), null).purpose)
         assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(mustChangePassword = true), null).purpose)
@@ -910,5 +918,100 @@ class ZoomTest {
         z.toggle(androidx.compose.ui.geometry.Offset(100f, 100f))
         assertEquals(1f, z.scale, 0.001f)
         assertFalse(z.zoomed)
+    }
+}
+
+class TodayMessageTest {
+    private val wib = java.time.ZoneId.of("Asia/Jakarta")
+    private fun at(h: Int, m: Int) = java.time.ZonedDateTime.of(2026, 12, 1, h, m, 0, 0, wib)
+    private fun record(
+        clockIn: String? = null,
+        clockOut: String? = null,
+        late: Int = 0,
+        auto: Boolean = false,
+        status: String = "present",
+    ) = AttendanceRecord(
+        id = "a", workDate = "2026-12-01", status = status, clockInAt = clockIn, clockOutAt = clockOut,
+        lateMinutes = late, workMode = "onsite", autoClockOut = auto, shiftStart = "08:00", shiftEnd = "17:00",
+    )
+
+    @Test
+    fun beforeClockInInvitesToStart() {
+        val m = todayMessage("Rizal", null, at(7, 0))
+        assertEquals("Siap memulai hari, Rizal?", m.title)
+        assertEquals(Tone.Info, m.tone)
+    }
+
+    @Test
+    fun earlyOnTimeAndLate() {
+        assertEquals("Anda datang 15 menit lebih awal", todayMessage("A", record("2026-12-01T00:45:00Z"), at(9, 0)).title)
+        assertEquals("Anda datang tepat waktu", todayMessage("A", record("2026-12-01T00:58:00Z"), at(9, 0)).title)
+        val late = todayMessage("A", record("2026-12-01T01:20:00Z", late = 20), at(9, 0))
+        assertEquals(Tone.Warning, late.tone)
+        assertTrue(late.title.startsWith("Anda masuk telat"))
+    }
+
+    @Test
+    fun pastShiftEndReminds() {
+        assertEquals("Waktunya pulang, A", todayMessage("A", record("2026-12-01T01:00:00Z"), at(17, 5)).title)
+    }
+
+    @Test
+    fun autoClockOutAndDone() {
+        val auto = todayMessage("A", record("2026-12-01T01:00:00Z", "2026-12-01T10:00:00Z", auto = true), at(21, 0))
+        assertTrue(auto.title.startsWith("Pulang otomatis tercatat"))
+        assertEquals(Tone.Warning, auto.tone)
+        assertEquals("Terima kasih atas kerja hari ini", todayMessage("A", record("2026-12-01T01:00:00Z", "2026-12-01T10:00:00Z"), at(17, 30)).title)
+        assertEquals("Selamat beristirahat, A", todayMessage("A", record(status = "leave"), at(9, 0)).title)
+    }
+
+    @Test
+    fun progressFollowsShift() {
+        assertEquals(0f, workProgress(null, at(9, 0)), 0.001f)
+        assertEquals(0.5f, workProgress(record("2026-12-01T01:00:00Z"), at(12, 30)), 0.02f)
+        assertEquals(1f, workProgress(record("2026-12-01T01:00:00Z", "2026-12-01T10:00:00Z"), at(17, 0)), 0.001f)
+    }
+}
+
+class AreaCheckTest {
+    private val office = id.albahjah.hris.data.PlaceOffice("o1", "Kantor Pusat", -6.7063, 108.5570, 100)
+    private fun place(mode: String = "onsite") = id.albahjah.hris.data.TodayPlace(mode, listOf(office))
+
+    @Test
+    fun insideRadius() {
+        assertEquals(id.albahjah.hris.location.AreaStatus.Inside("Kantor Pusat"), id.albahjah.hris.location.areaStatus(place(), -6.7065, 108.5571))
+    }
+
+    @Test
+    fun outsideShowsDistanceToEdge() {
+        // Sekitar 0,005 derajat lintang = ~556 m dari pusat, jadi ~456 m dari tepi radius 100 m.
+        val status = id.albahjah.hris.location.areaStatus(place(), -6.7113, 108.5570) as id.albahjah.hris.location.AreaStatus.Outside
+        assertTrue(status.distanceM in 440..470)
+        assertFalse(status.fieldAllowed)
+    }
+
+    @Test
+    fun wfaAndFieldModes() {
+        assertEquals(id.albahjah.hris.location.AreaStatus.Anywhere, id.albahjah.hris.location.areaStatus(place("wfa"), 0.0, 0.0))
+        val field = id.albahjah.hris.location.areaStatus(place("field"), -6.7113, 108.5570) as id.albahjah.hris.location.AreaStatus.Outside
+        assertTrue(field.fieldAllowed)
+    }
+
+    @Test
+    fun polygonArea() {
+        val square = office.copy(
+            polygon = listOf(
+                id.albahjah.hris.data.GeoPoint(-6.70, 108.55), id.albahjah.hris.data.GeoPoint(-6.70, 108.56),
+                id.albahjah.hris.data.GeoPoint(-6.71, 108.56), id.albahjah.hris.data.GeoPoint(-6.71, 108.55),
+            ),
+        )
+        val p = id.albahjah.hris.data.TodayPlace("onsite", listOf(square))
+        assertTrue(id.albahjah.hris.location.areaStatus(p, -6.705, 108.555) is id.albahjah.hris.location.AreaStatus.Inside)
+        assertTrue(id.albahjah.hris.location.areaStatus(p, -6.72, 108.555) is id.albahjah.hris.location.AreaStatus.Outside)
+    }
+
+    @Test
+    fun noOfficesHidesChip() {
+        assertEquals(null, id.albahjah.hris.location.areaStatus(id.albahjah.hris.data.TodayPlace("onsite", emptyList()), 0.0, 0.0))
     }
 }

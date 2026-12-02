@@ -255,6 +255,15 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   hanya tersimpan saat reset kata sandi, sehingga kata sandi awal Pejuang baru tidak kedaluwarsa.
 
 ### Perhatian saat memperbarui
+- **v0.16.0:** migrasi 000027 (eskalasi persetujuan: kolom `approvals.pending_since` dan langkah kadiv ditambahkan ke
+  alur lama) dan 000028 (jenis notifikasi pengajuan) berjalan otomatis lewat `deploy.sh`. API kini menjalankan sendiri
+  eskalasi persetujuan dan pulang otomatis 3 jam setelah akhir shift setiap 15 menit; tidak ada timer baru yang perlu
+  dipasang.
+- **v0.16.0:** log API memuat baris `lama presensi` (`integrity_ms`, `face_ms`, `total_ms`) untuk setiap presensi.
+  Pantau dengan `journalctl -u hris-api | grep "lama presensi"` setelah aplikasi baru dipakai.
+- **v0.16.0:** aplikasi Android 0.16.0 (versionCode 16000, dibuat otomatis dari tag `v0.16.0`) memakai Play
+  Integrity Standard. Tidak ada pengaturan server baru; project Google Cloud yang sama dengan API classic dipakai.
+  Setelah AAB terbit di Play, isi versi terbaru 16000 di panel super admin agar Pejuang diberi tahu untuk memperbarui.
 - Migrasi 000026 menambah kolom pulang otomatis di `attendances`. Jalankan `deploy.sh` seperti biasa; job
   `mark-absent` yang sudah terjadwal langsung ikut menutup presensi lupa absen pulang.
 - Lupa kata sandi lewat email butuh `PUBLIC_WEB_URL` di `.env` server (alamat web admin, wajib `https`, contoh

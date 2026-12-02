@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -170,12 +171,13 @@ fun HomeContent(
                     )
                 }
                 val bellCount = updates.size
-                Box(
-                    Modifier.clip(RoundedCornerShape(16.dp))
-                        .clickable(onClickLabel = "Buka pembaruan") { if (notifications.isNotEmpty()) onNotification(notifications.first()) else onAnnouncements() }
-                        .semantics { contentDescription = if (bellCount > 0) "Pembaruan, $bellCount baru" else "Pembaruan" },
-                ) {
-                    FaBox(Fa.Bell, Color.White, size = 44.dp, background = Color.White.copy(alpha = 0.14f), border = Color.White.copy(alpha = 0.32f))
+                // Lencana di luar potongan kotak lonceng agar tidak terpotong.
+                Box(Modifier.semantics(mergeDescendants = true) { contentDescription = if (bellCount > 0) "Pembaruan, $bellCount baru" else "Pembaruan" }) {
+                    FaBox(
+                        Fa.Bell, Color.White, size = 44.dp, background = Color.White.copy(alpha = 0.14f), border = Color.White.copy(alpha = 0.32f),
+                        modifier = Modifier.clip(RoundedCornerShape(13.dp))
+                            .clickable(onClickLabel = "Buka pembaruan") { if (notifications.isNotEmpty()) onNotification(notifications.first()) else onAnnouncements() },
+                    )
                     if (bellCount > 0) CountPill(bellCount, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp))
                 }
             }
@@ -517,12 +519,13 @@ private fun ServiceTile(service: Service, modifier: Modifier) {
 @Composable
 private fun UpdateBanner(glyph: String, color: Color, title: String, body: String, cta: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(132.dp).softShadow(CardShape, 10.dp).clip(CardShape).background(color)
+        // Tinggi minimum, bukan tetap, agar tombol tidak tertimpa saat ukuran huruf diperbesar.
+        Modifier.fillMaxWidth().heightIn(min = 132.dp).softShadow(CardShape, 10.dp).clip(CardShape).background(color)
             .clickable(onClickLabel = cta, onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = figmaText(15, FontWeight.Bold, Color.White, lineHeight = 1.25f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(body, style = figmaText(12, color = Color.White.copy(alpha = 0.82f), lineHeight = 1.35f), maxLines = 2, overflow = TextOverflow.Ellipsis)

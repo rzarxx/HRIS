@@ -250,7 +250,7 @@ func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.Data(w, http.StatusAccepted, map[string]string{
-		"message": "Bila akun terdaftar dan memiliki email, tautan atur ulang kata sandi sudah dikirim. Periksa kotak masuk dan folder spam.",
+		"message": "Bila akun terdaftar dan memiliki email, kode dan tautan atur ulang kata sandi sudah dikirim. Periksa kotak masuk dan folder spam.",
 	})
 }
 
@@ -269,6 +269,35 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if err := h.svc.ResetPasswordWithToken(r.Context(), req.Token, req.Password, audit.ClientIP(r), time.Now()); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}
+
+type resetCodeRequest struct {
+	Identifier string `json:"identifier"`
+	Code       string `json:"code"`
+	Password   string `json:"password"`
+}
+
+// ResetPasswordWithCode melayani POST /v1/auth/password/reset-code: kode OTP dari email dipakai di
+// aplikasi untuk memasang kata sandi baru (D78). Selain batas di database, permintaan dibatasi per akun dan IP.
+func (h *Handler) ResetPasswordWithCode(w http.ResponseWriter, r *http.Request) error {
+	var req resetCodeRequest
+	if err := httpx.Decode(r, &req); err != nil {
+		return err
+	}
+	req.Identifier = strings.TrimSpace(req.Identifier)
+	if req.Identifier == "" || len(req.Identifier) > 254 {
+		return httpx.Validation(map[string]string{"identifier": "Isi NIPY, email, atau nomor WA."})
+	}
+	if err := h.checkLimit(w, r, "reset-code-ip", forgotPerIPLimit, forgotWindow); err != nil {
+		return err
+	}
+	if err := h.checkLimit(w, r, "reset-code:"+strings.ToLower(req.Identifier), loginAttemptLimit, forgotWindow); err != nil {
+		return err
+	}
+	if err := h.svc.ResetPasswordWithCode(r.Context(), req.Identifier, req.Code, req.Password, audit.ClientIP(r), time.Now()); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)

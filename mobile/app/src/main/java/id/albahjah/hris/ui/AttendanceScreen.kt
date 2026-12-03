@@ -40,6 +40,7 @@ import id.albahjah.hris.data.AttendanceRecord
 import id.albahjah.hris.data.Me
 import id.albahjah.hris.data.PURPOSE_CLOCK_IN
 import id.albahjah.hris.data.PURPOSE_CLOCK_OUT
+import id.albahjah.hris.data.PURPOSE_DEVICE_VERIFY
 import id.albahjah.hris.data.PURPOSE_FACE_ENROLL
 import id.albahjah.hris.data.durationText
 import java.time.Duration
@@ -74,6 +75,7 @@ fun passwordLocked(me: Me, now: ZonedDateTime): Boolean = me.passwordChangeRequi
 data class ClockAction(val label: String, val purpose: String?, val note: String?)
 
 fun clockAction(me: Me, today: AttendanceRecord?): ClockAction = when {
+    me.deviceStatus == "pending" && me.faceEnrolled -> ClockAction("Verifikasi wajah untuk HP ini", PURPOSE_DEVICE_VERIFY, "HP baru. Cocokkan wajah untuk langsung memakainya, tanpa menunggu SDM.")
     me.deviceStatus == "pending" -> ClockAction("Presensi masuk sekarang", null, "HP ini menunggu persetujuan SDM.")
     me.deviceStatus != "approved" -> ClockAction("Presensi masuk sekarang", null, "HP ini sudah tidak terdaftar. Silakan hubungi SDM.")
     me.passwordChangeRequired -> ClockAction("Presensi masuk sekarang", null, "Ganti kata sandi dulu untuk membuka presensi.")

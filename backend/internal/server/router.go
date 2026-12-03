@@ -86,6 +86,9 @@ func routes(d Deps) []Route {
 		// Lupa kata sandi lewat email (D30): selalu 202 dan dibatasi per akun dan per IP.
 		{http.MethodPost, "/v1/auth/password/forgot", Public, nil, d.Auth.ForgotPassword},
 		{http.MethodPost, "/v1/auth/password/reset", Public, nil, d.Auth.ResetPassword},
+		{http.MethodPost, "/v1/auth/password/reset-code", Public, nil, d.Auth.ResetPasswordWithCode},
+		{http.MethodPost, "/v1/auth/password/face-challenge", Public, nil, d.Attendance.PasswordFaceChallenge},
+		{http.MethodPost, "/v1/auth/password/face-reset", Public, nil, d.Attendance.PasswordFaceReset},
 		// Konfirmasi ganti email (D59): tautan bisa dibuka di perangkat mana pun, tanpa login.
 		{http.MethodPost, "/v1/auth/email/confirm", Public, nil, d.Auth.ConfirmEmail},
 		// Footer dan merek tampil di layar masuk web dan aplikasi, sebelum login.
@@ -178,6 +181,7 @@ func routes(d Deps) []Route {
 
 		guarded(http.MethodPost, "/v1/devices/register", d.Device.Register, permission.DeviceRegister),
 		guarded(http.MethodGet, "/v1/devices/me", d.Device.Mine, permission.DeviceRegister),
+		guarded(http.MethodPost, "/v1/devices/me/verify-face", d.Attendance.VerifyDevice, permission.DeviceRegister),
 		guarded(http.MethodGet, "/v1/admin/devices", d.Device.List, permission.DeviceReview),
 		guarded(http.MethodPost, "/v1/admin/devices/{id}/approve", d.Device.Approve, permission.DeviceReview),
 		guarded(http.MethodPost, "/v1/admin/devices/{id}/revoke", d.Device.Revoke, permission.DeviceReview),

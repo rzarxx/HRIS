@@ -942,12 +942,14 @@ type OfficeLocation struct {
 }
 
 type PasswordResetToken struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	TokenHash string
-	ExpiresAt pgtype.Timestamptz
-	UsedAt    pgtype.Timestamptz
-	CreatedAt pgtype.Timestamptz
+	ID           uuid.UUID
+	UserID       uuid.UUID
+	TokenHash    string
+	ExpiresAt    pgtype.Timestamptz
+	UsedAt       pgtype.Timestamptz
+	CreatedAt    pgtype.Timestamptz
+	CodeHash     pgtype.Text
+	CodeAttempts int32
 }
 
 type Payroll struct {

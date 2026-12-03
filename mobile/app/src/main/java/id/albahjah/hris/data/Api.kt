@@ -95,6 +95,28 @@ interface HrisApi {
     @POST("v1/auth/password/forgot")
     suspend fun forgotPassword(@Body body: PasswordForgotRequest): DataResponse<PasswordForgotResult>
 
+    @POST("v1/auth/password/reset-code")
+    suspend fun resetPasswordWithCode(@Body body: PasswordResetCodeRequest): retrofit2.Response<Unit>
+
+    @POST("v1/auth/password/face-challenge")
+    suspend fun passwordFaceChallenge(@Body body: PasswordFaceChallengeRequest): DataResponse<AttendanceChallenge>
+
+    @Multipart
+    @POST("v1/auth/password/face-reset")
+    suspend fun passwordFaceReset(
+        @Part("payload") payload: RequestBody,
+        @Part selfie: MultipartBody.Part,
+        @Part gesture: MultipartBody.Part,
+    ): retrofit2.Response<Unit>
+
+    @Multipart
+    @POST("v1/devices/me/verify-face")
+    suspend fun verifyDevice(
+        @Part("payload") payload: RequestBody,
+        @Part selfie: MultipartBody.Part,
+        @Part gesture: MultipartBody.Part,
+    ): DataResponse<DeviceVerified>
+
     @POST("v1/consents")
     suspend fun consent(@Body body: ConsentInput): retrofit2.Response<Unit>
 

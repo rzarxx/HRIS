@@ -220,7 +220,7 @@ func run() error {
 		Report:       report.NewHandler(report.NewService(q, authSvc.ResolveScope).WithPeriodRange(payrollSvc.RangeFor)),
 		Location:     location.NewHandler(location.NewService(pool)),
 		Device:       device.NewHandler(device.NewService(pool)),
-		Attendance:   attendance.NewHandler(attendance.NewService(pool, attendanceOpt)),
+		Attendance:   attendance.NewHandler(attendance.NewService(pool, attendanceOpt).WithAccounts(authSvc)).WithLimiter(limiter),
 		Shift:        shift.NewHandler(shift.NewService(pool)),
 		Payroll:      payroll.NewHandler(payrollSvc),
 		Approval:     approval.NewHandler(approvalSvc),

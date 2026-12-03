@@ -27,6 +27,8 @@ const val CONSENT_VERSION = "2026-11"
 const val PURPOSE_CLOCK_IN = "clock_in"
 const val PURPOSE_CLOCK_OUT = "clock_out"
 const val PURPOSE_FACE_ENROLL = "face_enroll"
+const val PURPOSE_DEVICE_VERIFY = "device_verify"
+const val PURPOSE_PASSWORD_RESET = "password_reset"
 
 /** Ringkasan hasil presensi untuk layar hasil. */
 data class ClockOutcome(val title: String, val detail: String, val needsReview: Boolean)
@@ -337,6 +339,79 @@ class Repository(
         return call { enroll(jsonPart(payload), parts, jpegPart("gesture", "gerakan.jpg", gesture)).data }
     }
 
+    /** Bukti integritas dan kunci HP untuk verifikasi wajah mandiri tanpa lokasi (D78). */
+    private suspend fun faceCheck(purpose: String, challenge: AttendanceChallenge, selfie: ByteArray, gesture: ByteArray, risk: DeviceRisk): FaceCheckInput {
+        val capturedAt = now()
+        val selfieHash = sha256Hex(selfie)
+        val gestureHash = sha256Hex(gesture)
+        val reqHash = runCatching { RequestHash.faceCheck(purpose, challenge.nonce, capturedAt, selfieHash, gestureHash) }.getOrNull()
+        val integrityToken = reqHash?.let { identity?.requestIntegrityToken(it) }
+        return FaceCheckInput(
+            challengeId = challenge.challengeId,
+            capturedAt = capturedAt,
+            integrityToken = integrityToken,
+            deviceProof = reqHash?.let { identity?.signProof(it) },
+            attestationChain = if (integrityToken == null && reqHash != null) identity?.attestationChainBase64(reqHash) else null,
+            selfieSha256 = selfieHash,
+            gestureSha256 = gestureHash,
+            livenessPassed = true,
+            livenessAction = challenge.livenessAction,
+            signals = AttendanceSignals(
+                fakeGpsAppDetected = risk.fakeGpsAppDetected,
+                rootDetected = risk.rootDetected,
+                emulatorDetected = risk.emulatorDetected,
+                appVersion = BuildConfig.VERSION_NAME,
+            ),
+        )
+    }
+
+    /** Menyetujui HP yang sedang dipakai lewat wajah, tanpa menunggu SDM (D78). */
+    suspend fun verifyDevice(challenge: AttendanceChallenge, selfie: ByteArray, gesture: ByteArray, risk: DeviceRisk): DeviceVerified {
+        val input = faceCheck(PURPOSE_DEVICE_VERIFY, challenge, selfie, gesture, risk)
+        val payload = apiJson.encodeToString(FaceCheckInput.serializer(), input)
+        return call { verifyDevice(jsonPart(payload), jpegPart("selfie", "selfie.jpg", selfie), jpegPart("gesture", "gerakan.jpg", gesture)).data }
+    }
+
+    /** Tantangan atur ulang kata sandi lewat wajah dari HP ini, tanpa login (D78). */
+    suspend fun passwordFaceChallenge(server: String, identifier: String): AttendanceChallenge {
+        if (BuildConfig.SERVER_EDITABLE) session.serverUrl = server.trim()
+        return call { passwordFaceChallenge(PasswordFaceChallengeRequest(identifier.trim(), session.deviceHash)).data }
+    }
+
+    /** Memasang kata sandi baru setelah wajah cocok (D78). Semua sesi akun ini dicabut server. */
+    suspend fun passwordFaceReset(identifier: String, password: String, challenge: AttendanceChallenge, selfie: ByteArray, gesture: ByteArray, risk: DeviceRisk) {
+        val check = faceCheck(PURPOSE_PASSWORD_RESET, challenge, selfie, gesture, risk)
+        val input = PasswordFaceResetInput(
+            identifier = identifier.trim(),
+            deviceHash = session.deviceHash,
+            password = password,
+            challengeId = check.challengeId,
+            capturedAt = check.capturedAt,
+            integrityToken = check.integrityToken,
+            deviceProof = check.deviceProof,
+            attestationChain = check.attestationChain,
+            selfieSha256 = check.selfieSha256,
+            gestureSha256 = check.gestureSha256,
+            livenessPassed = check.livenessPassed,
+            livenessAction = check.livenessAction,
+            signals = check.signals,
+        )
+        val payload = apiJson.encodeToString(PasswordFaceResetInput.serializer(), input)
+        call {
+            val response = passwordFaceReset(jsonPart(payload), jpegPart("selfie", "selfie.jpg", selfie), jpegPart("gesture", "gerakan.jpg", gesture))
+            if (!response.isSuccessful) throw retrofit2.HttpException(response)
+        }
+    }
+
+    /** Memasang kata sandi baru dengan kode OTP dari email (D78). */
+    suspend fun resetPasswordWithCode(server: String, identifier: String, code: String, password: String) {
+        if (BuildConfig.SERVER_EDITABLE) session.serverUrl = server.trim()
+        call {
+            val response = resetPasswordWithCode(PasswordResetCodeRequest(identifier.trim(), code.trim(), password))
+            if (!response.isSuccessful) throw retrofit2.HttpException(response)
+        }
+    }
+
     /** Persetujuan biometrik dicatat server saat daftar wajah; persetujuan lokasi dicatat di sini. */
     suspend fun consentLocation() {
         call { consent(ConsentInput("location", CONSENT_VERSION)) }
@@ -463,8 +538,8 @@ class Repository(
 
     /** Mengganti kata sandi sendiri. Server mencabut sesi lain, sesi HP ini tetap aktif. */
     /**
-     * Meminta tautan atur ulang kata sandi ke email akun (D30). Server menjawab pesan yang sama
-     * baik akun ada atau tidak; tautannya dibuka di web.
+     * Meminta kode dan tautan atur ulang kata sandi ke email akun (D30, D78). Server menjawab pesan yang
+     * sama baik akun ada atau tidak.
      */
     suspend fun forgotPassword(server: String, identifier: String): String {
         if (BuildConfig.SERVER_EDITABLE) session.serverUrl = server.trim()

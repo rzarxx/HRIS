@@ -484,8 +484,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Minta tautan atur ulang kata sandi lewat email
-         * @description Publik (D30). Selalu menjawab 202 dengan pesan yang sama, baik akun ada atau tidak, punya email atau tidak, agar tidak membocorkan akun mana yang terdaftar. Tautan hanya dikirim ke email terdaftar akun aktif bila SMTP sudah diatur super admin dan PUBLIC_WEB_URL terisi. Tautan sekali pakai, berlaku 1 jam, dan tautan baru membatalkan yang lama. Dibatasi 3 permintaan per jam per akun dan IP, serta 10 per jam per IP. Dicatat `auth.password_reset_requested`; gagal kirim dicatat `email.delivery_failed`.
+         * Minta kode dan tautan atur ulang kata sandi lewat email
+         * @description Publik (D30, D78). Selalu menjawab 202 dengan pesan yang sama, baik akun ada atau tidak, punya email atau tidak, agar tidak membocorkan akun mana yang terdaftar. Email hanya dikirim ke email terdaftar akun aktif bila SMTP sudah diatur super admin. Email berisi kode OTP 6 angka untuk aplikasi (`/v1/auth/password/reset-code`) dan, bila PUBLIC_WEB_URL terisi, tautan untuk web. Keduanya sekali pakai, berlaku 1 jam, dan permintaan baru membatalkan yang lama. Dibatasi 3 permintaan per jam per akun dan IP, serta 10 per jam per IP. Dicatat `auth.password_reset_requested`; gagal kirim dicatat `email.delivery_failed`.
          */
         post: {
             parameters: {
@@ -567,6 +567,175 @@ export interface paths {
                     };
                 };
                 429: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/password/reset-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pasang kata sandi baru dengan kode OTP dari email
+         * @description Publik (D78). Untuk aplikasi: kode 6 angka dari email `/v1/auth/password/forgot` beserta NIPY, email, atau nomor WA akun. Kode salah dihitung; setelah 5 kali salah, kode dan tautannya hangus. Dibatasi 5 percobaan per jam per akun dan IP, serta 10 per jam per IP. Berhasil berarti kata sandi baru terpasang, kunci karena salah kata sandi dibuka (kunci dari SDM tetap), dan semua sesi dicabut. MFA tetap diminta saat login berikutnya. Dicatat `auth.password_reset_completed` dengan metode `code`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description NIPY, email, atau nomor WA */
+                        identifier: string;
+                        code: string;
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Kata sandi baru terpasang */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description VALIDATION_FAILED, atau RESET_CODE_INVALID bila kode salah, kedaluwarsa, sudah dipakai, atau akun tidak dikenal */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                429: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/password/face-challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Minta tantangan atur ulang kata sandi lewat wajah
+         * @description Publik (D78), untuk Pejuang yang lupa kata sandi dan tidak punya email. Hanya dari HP yang sudah disetujui untuk akun itu dan sudah mengikat kunci perangkat, dengan wajah yang sudah terdaftar. Selain itu dijawab `FACE_RESET_UNAVAILABLE` yang sama untuk semua alasan. Tantangan berlaku 90 detik. Dibatasi 5 per jam per akun dan IP, serta 10 per jam per IP.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description NIPY, email, atau nomor WA */
+                        identifier: string;
+                        /** @description Hash instalasi yang sama dengan saat login */
+                        device_hash: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Tantangan dibuat */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AttendanceChallenge"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationFailed"];
+                422: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/password/face-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pasang kata sandi baru setelah verifikasi wajah
+         * @description Publik (D78). Kirim multipart: bagian `payload` (JSON `PasswordFaceResetInput`), berkas `selfie` (wajah lurus), dan `gesture` (saat menoleh sesuai tantangan). Server memeriksa bukti kunci perangkat dan integritas HP atas `request_hash` tujuan `password_reset`, liveness, lalu mencocokkan wajah dengan template terdaftar. Hanya kemiripan di atas ambang lolos yang diterima, tanpa jalur review. Kata sandi baru diperiksa sebelum tantangan dipakai. Lima kali gagal wajah dalam 1 jam menahan verifikasi sementara. Berhasil berarti kata sandi baru terpasang, tautan dan kode email dibatalkan, kunci karena salah kata sandi dibuka, semua sesi dicabut, dan pemberitahuan keamanan dikirim ke email bila ada. Dicatat `auth.password_reset_completed` dengan metode `face`; penolakan tercatat `attendance.rejected`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** @description JSON `PasswordFaceResetInput` */
+                        payload: string;
+                        /**
+                         * Format: binary
+                         * @description Selfie JPEG maksimal 1 MB
+                         */
+                        selfie: string;
+                        /**
+                         * Format: binary
+                         * @description Foto JPEG saat kepala menoleh, maksimal 1 MB
+                         */
+                        gesture: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Kata sandi baru terpasang */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["ValidationFailed"];
+                413: components["responses"]["Error"];
+                415: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+                503: components["responses"]["Error"];
             };
         };
         delete?: never;
@@ -2420,7 +2589,7 @@ export interface paths {
         put?: never;
         /**
          * Minta tantangan presensi sekali pakai
-         * @description Berlaku 90 detik dan terikat ke pengguna, perangkat, dan tujuan.
+         * @description Berlaku 90 detik dan terikat ke pengguna, perangkat, dan tujuan. Tujuan `device_verify` hanya untuk HP yang masih menunggu persetujuan dan akun yang sudah mendaftarkan wajah (D78); HP yang sudah disetujui dijawab `CONFLICT_DUPLICATE`.
          */
         post: {
             parameters: {
@@ -2699,7 +2868,7 @@ export interface paths {
         put?: never;
         /**
          * Daftarkan wajah (F7)
-         * @description Permission `face:enroll`. Butuh perangkat approved, challenge `face_enroll`, persetujuan biometrik, liveness, dan lokasi di dalam geofence kantor atau izin jarak jauh satu kali dari SDM. Server menghitung wajah dari setiap selfie menggunakan SFace; selfie yang tidak saling mirip ditolak. Template lama dinonaktifkan. Verifikasi token Play diperlukan jika dikonfigurasi; tanpa verifier atau bypass development pendaftaran ditolak (D36).
+         * @description Permission `face:enroll`. Butuh perangkat approved, challenge `face_enroll`, persetujuan biometrik, liveness, dan lokasi di dalam geofence kantor atau izin jarak jauh satu kali dari SDM. Daftar ulang di luar kantor tanpa izin SDM diterima bila template baru cocok di atas ambang lolos dengan template aktif (D78); pendaftaran pertama tetap di kantor, dan yang tidak cocok dijawab `GEOFENCE_OUT`. Server menghitung wajah dari setiap selfie menggunakan SFace; selfie yang tidak saling mirip ditolak. Template lama dinonaktifkan. Verifikasi token Play diperlukan jika dikonfigurasi; tanpa verifier atau bypass development pendaftaran ditolak (D36).
          */
         post: {
             parameters: {
@@ -3029,6 +3198,75 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/me/verify-face": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Setujui HP baru lewat verifikasi wajah
+         * @description Permission `device:register` (D78). Dari sesi aplikasi yang terikat HP berstatus `pending`. Kirim multipart: bagian `payload` (JSON `FaceCheckInput`), berkas `selfie` dan `gesture`, dengan challenge `device_verify`. Bila wajah cocok di atas ambang lolos, HP ini langsung disetujui dan HP lama dicabut beserta sesinya, sama seperti persetujuan SDM, lalu pemberitahuan keamanan dikirim ke email bila ada. HP yang sudah disetujui dijawab 200 tanpa perubahan; HP yang dicabut SDM tetap lewat SDM. Lima kali gagal wajah dalam 1 jam menahan verifikasi sementara. Dicatat `device.approved` dengan metode `face`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description ID perangkat dari hasil login */
+                    "X-Device-Id": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** @description JSON `FaceCheckInput` */
+                        payload: string;
+                        /**
+                         * Format: binary
+                         * @description Selfie JPEG maksimal 1 MB
+                         */
+                        selfie: string;
+                        /**
+                         * Format: binary
+                         * @description Foto JPEG saat kepala menoleh, maksimal 1 MB
+                         */
+                        gesture: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description HP disetujui */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DeviceVerified"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationFailed"];
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                413: components["responses"]["Error"];
+                415: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6641,7 +6879,7 @@ export interface components {
          * @description Registry MASTER.md §7.4
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_TOKEN_INVALID" | "AUTH_MFA_REQUIRED" | "AUTH_MFA_INVALID" | "FORBIDDEN_ROLE" | "CSRF_INVALID" | "PASSWORD_CHANGE_REQUIRED" | "MFA_SETUP_REQUIRED" | "DEVICE_NOT_REGISTERED" | "DEVICE_PENDING_APPROVAL" | "DEVICE_REVOKED" | "APPROVAL_NOT_YOUR_TURN" | "APPROVAL_SELF_FORBIDDEN" | "MAKER_CHECKER_VIOLATION" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "ALREADY_CLOCKED_IN" | "ALREADY_CLOCKED_OUT" | "SHIFT_NOT_ASSIGNED" | "NOT_CLOCKED_IN" | "REQUEST_NOT_PENDING" | "PERIOD_LOCKED" | "PAYROLL_NOT_READY" | "DUPLICATE_REQUEST" | "CONFLICT_DUPLICATE" | "CONFLICT_HAS_DEPENDENTS" | "CONFLICT_SELF_ACTION" | "MFA_ALREADY_ENABLED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "GEOFENCE_OUT" | "FACE_NOT_ENROLLED" | "FACE_MISMATCH" | "LIVENESS_FAILED" | "FACE_NOT_DETECTED" | "FACE_SERVICE_UNAVAILABLE" | "STORAGE_UNAVAILABLE" | "STORAGE_DESTINATION_LOCKED" | "STORAGE_TEST_FAILED" | "STORAGE_NOT_ACTIVE" | "STORAGE_SOURCE_MISSING" | "STORAGE_SYNC_BUSY" | "STORAGE_SYNC_FAILED" | "FILE_UNSAFE" | "FILE_SCAN_UNAVAILABLE" | "SMTP_TEST_FAILED" | "RESET_TOKEN_INVALID" | "EMAIL_CHANGE_INVALID" | "ACCOUNT_CHANGE_NOT_ALLOWED" | "CHALLENGE_EXPIRED" | "ATTENDANCE_BLOCKED" | "LEAVE_ACTIVE" | "READ_TOO_SOON" | "AUTH_ACCOUNT_LOCKED" | "APP_UPDATE_REQUIRED" | "RATE_LIMITED" | "API_ACCESS_DENIED" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_FAILED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_TOKEN_INVALID" | "AUTH_MFA_REQUIRED" | "AUTH_MFA_INVALID" | "FORBIDDEN_ROLE" | "CSRF_INVALID" | "PASSWORD_CHANGE_REQUIRED" | "MFA_SETUP_REQUIRED" | "DEVICE_NOT_REGISTERED" | "DEVICE_PENDING_APPROVAL" | "DEVICE_REVOKED" | "APPROVAL_NOT_YOUR_TURN" | "APPROVAL_SELF_FORBIDDEN" | "MAKER_CHECKER_VIOLATION" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "ALREADY_CLOCKED_IN" | "ALREADY_CLOCKED_OUT" | "SHIFT_NOT_ASSIGNED" | "NOT_CLOCKED_IN" | "REQUEST_NOT_PENDING" | "PERIOD_LOCKED" | "PAYROLL_NOT_READY" | "DUPLICATE_REQUEST" | "CONFLICT_DUPLICATE" | "CONFLICT_HAS_DEPENDENTS" | "CONFLICT_SELF_ACTION" | "MFA_ALREADY_ENABLED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "GEOFENCE_OUT" | "FACE_NOT_ENROLLED" | "FACE_MISMATCH" | "LIVENESS_FAILED" | "FACE_NOT_DETECTED" | "FACE_SERVICE_UNAVAILABLE" | "STORAGE_UNAVAILABLE" | "STORAGE_DESTINATION_LOCKED" | "STORAGE_TEST_FAILED" | "STORAGE_NOT_ACTIVE" | "STORAGE_SOURCE_MISSING" | "STORAGE_SYNC_BUSY" | "STORAGE_SYNC_FAILED" | "FILE_UNSAFE" | "FILE_SCAN_UNAVAILABLE" | "SMTP_TEST_FAILED" | "RESET_TOKEN_INVALID" | "RESET_CODE_INVALID" | "FACE_RESET_UNAVAILABLE" | "DEVICE_SELF_VERIFY_UNAVAILABLE" | "VERIFY_BLOCKED" | "EMAIL_CHANGE_INVALID" | "ACCOUNT_CHANGE_NOT_ALLOWED" | "CHALLENGE_EXPIRED" | "ATTENDANCE_BLOCKED" | "LEAVE_ACTIVE" | "READ_TOO_SOON" | "AUTH_ACCOUNT_LOCKED" | "APP_UPDATE_REQUIRED" | "RATE_LIMITED" | "API_ACCESS_DENIED" | "INTERNAL_ERROR";
         /**
          * @description Matriks MASTER.md §3.2
          * @enum {string}
@@ -7313,7 +7551,7 @@ export interface components {
         };
         AttendanceChallengeInput: {
             /** @enum {string} */
-            purpose: "clock_in" | "clock_out" | "face_enroll";
+            purpose: "clock_in" | "clock_out" | "face_enroll" | "device_verify";
         };
         AttendanceChallenge: {
             /** Format: uuid */
@@ -7353,6 +7591,54 @@ export interface components {
             liveness_action?: string;
             /** @description SHA-256 berkas foto gerakan; wajib bila selfie dikirim (D50) */
             gesture_sha256?: string;
+        };
+        /** @description Verifikasi wajah mandiri (D78). `request_hash` = base64url SHA-256 dari `tujuan|nonce|captured_at|selfie_sha256|gesture_sha256`, dengan tujuan `device_verify` atau `password_reset` dan captured_at UTC RFC3339Nano. */
+        FaceCheckInput: {
+            /** Format: uuid */
+            challenge_id: string;
+            /** Format: date-time */
+            captured_at: string;
+            /** @description Token Play Integrity atas request_hash; wajib ketika perangkat memakai jalur Play. */
+            integrity_token?: string;
+            /** @description Tanda tangan ECDSA P-256 (base64 ASN.1 DER) atas `HRIS-DEVICE-PROOF-V1\n<request_hash>`. */
+            device_proof?: string;
+            /** @description Opsional: rantai sertifikat Android Key Attestation (base64 DER) untuk tantangan request_hash. */
+            attestation_chain?: string[];
+            selfie_sha256: string;
+            gesture_sha256: string;
+            liveness_passed: boolean;
+            /** @description Harus sama dengan liveness_action challenge */
+            liveness_action: string;
+            signals?: components["schemas"]["AttendanceSignals"];
+        };
+        /** @description Seperti `FaceCheckInput` dengan tujuan `password_reset`, ditambah akun, HP, dan kata sandi baru (D78). */
+        PasswordFaceResetInput: {
+            /** @description NIPY, email, atau nomor WA */
+            identifier: string;
+            device_hash: string;
+            password: string;
+            /** Format: uuid */
+            challenge_id: string;
+            /** Format: date-time */
+            captured_at: string;
+            /** @description Token Play Integrity atas request_hash; wajib ketika perangkat memakai jalur Play. */
+            integrity_token?: string;
+            /** @description Tanda tangan ECDSA P-256 (base64 ASN.1 DER) atas `HRIS-DEVICE-PROOF-V1\n<request_hash>`. */
+            device_proof?: string;
+            /** @description Opsional: rantai sertifikat Android Key Attestation (base64 DER) untuk tantangan request_hash. */
+            attestation_chain?: string[];
+            selfie_sha256: string;
+            gesture_sha256: string;
+            liveness_passed: boolean;
+            /** @description Harus sama dengan liveness_action challenge */
+            liveness_action: string;
+            signals?: components["schemas"]["AttendanceSignals"];
+        };
+        DeviceVerified: {
+            /** Format: uuid */
+            device_id: string;
+            /** @enum {string} */
+            device_status: "pending" | "approved" | "revoked";
         };
         FaceEnrollInput: {
             /**

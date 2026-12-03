@@ -7,6 +7,19 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
 ## Belum dirilis
 
 ### Ditambahkan
+- **Urusan akun tanpa menghubungi SDM (D78).** Pejuang yang sudah mendaftarkan wajah kini bisa:
+  - **Memakai HP baru langsung**: ketuk **Verifikasi wajah** di Beranda HP baru. Bila wajah cocok, HP baru
+    disetujui dan HP lama otomatis dilepas, tanpa menunggu SDM.
+  - **Lupa kata sandi lewat kode email**: aplikasi mengirim kode 6 angka ke email terdaftar (tautan web tetap
+    ada). Kode berlaku 1 jam dan hangus setelah 5 kali salah.
+  - **Lupa kata sandi tanpa email**: verifikasi wajah dari HP yang biasa dipakai presensi untuk membuat kata
+    sandi baru.
+  - **Membuka akun yang terkunci** karena 5 kali salah kata sandi lewat kedua cara di atas. Kunci dari SDM tetap.
+  - **Daftar ulang wajah di luar kantor** bila wajah baru cocok dengan wajah lama.
+  - Semua tercatat di audit dan mengirim pemberitahuan keamanan ke email bila ada. HP yang dicabut SDM dan
+    pendaftaran wajah pertama di luar kantor tetap lewat SDM.
+  - Endpoint baru: `POST /v1/devices/me/verify-face`, `/v1/auth/password/reset-code`,
+    `/v1/auth/password/face-challenge`, dan `/v1/auth/password/face-reset`. Migrasi 000029.
 - **Pusat notifikasi pengajuan (D73).**
   - Kadiv dan SDM diberi tahu saat ada pengajuan yang menunggu keputusan mereka; pemohon diberi tahu saat
     pengajuannya disetujui, ditolak, atau dilanjutkan ke SDM.

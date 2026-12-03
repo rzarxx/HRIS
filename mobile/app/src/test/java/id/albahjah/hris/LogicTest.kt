@@ -374,7 +374,9 @@ class UiLogicTest {
         assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_OUT, auto.purpose)
         assertTrue(auto.note!!.startsWith("Pulang otomatis tercatat 17"))
         assertEquals(id.albahjah.hris.data.PURPOSE_FACE_ENROLL, id.albahjah.hris.ui.clockAction(me.copy(faceEnrolled = false), null).purpose)
-        assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(deviceStatus = "pending"), null).purpose)
+        // HP baru: verifikasi wajah bila wajah sudah terdaftar, selain itu menunggu SDM (D78).
+        assertEquals(id.albahjah.hris.data.PURPOSE_DEVICE_VERIFY, id.albahjah.hris.ui.clockAction(me.copy(deviceStatus = "pending"), null).purpose)
+        assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(deviceStatus = "pending", faceEnrolled = false), null).purpose)
         // Masa tenggang kata sandi awal (D77): presensi tetap bisa; dikunci setelah batasnya lewat.
         assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_IN, id.albahjah.hris.ui.clockAction(me.copy(mustChangePassword = true), null).purpose)
         assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(mustChangePassword = true, passwordChangeRequired = true), null).purpose)
@@ -729,6 +731,20 @@ class RequestHashTest {
             gestureSha256 = gesture,
         )
         assertEquals("08XZRVOoOvRmUBBFtp1UJmnEKytWCDZLxj1MmInTFXU", enrollmentHash)
+
+        // Verifikasi wajah mandiri tanpa lokasi (D78), sama dengan FaceCheckHash di server.
+        assertEquals(
+            "tz9_ksGff7AgRUlKQqlHNmKy-z0BhMg0webLVkkMS5w",
+            RequestHash.faceCheck("device_verify", nonce, "2026-12-03T01:02:03.500Z", selfie, gesture),
+        )
+        assertTrue(runCatching { RequestHash.faceCheck("clock_in", nonce, "2026-12-03T01:02:03Z", selfie, gesture) }.isFailure)
+    }
+
+    @Test
+    fun newPasswordChecks() {
+        assertEquals("Kata sandi baru minimal 6 karakter.", id.albahjah.hris.ui.newPasswordProblem("abc", "abc"))
+        assertEquals("Ulangi kata sandi belum sama.", id.albahjah.hris.ui.newPasswordProblem("Kebun-Kurma", "Kebun-Kurmo"))
+        assertEquals(null, id.albahjah.hris.ui.newPasswordProblem("Kebun-Kurma", "Kebun-Kurma"))
     }
 
     @Test

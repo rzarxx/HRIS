@@ -196,6 +196,61 @@ data class FaceEnrollInput(
     @SerialName("signals") val signals: AttendanceSignals,
 )
 
+// schema: FaceCheckInput
+@Serializable
+data class FaceCheckInput(
+    @SerialName("challenge_id") val challengeId: String,
+    @SerialName("captured_at") val capturedAt: String,
+    @SerialName("integrity_token") val integrityToken: String? = null,
+    @SerialName("device_proof") val deviceProof: String? = null,
+    @SerialName("attestation_chain") val attestationChain: List<String>? = null,
+    @SerialName("selfie_sha256") val selfieSha256: String,
+    @SerialName("gesture_sha256") val gestureSha256: String,
+    @SerialName("liveness_passed") val livenessPassed: Boolean,
+    @SerialName("liveness_action") val livenessAction: String,
+    @SerialName("signals") val signals: AttendanceSignals,
+)
+
+// schema: PasswordFaceResetInput
+@Serializable
+data class PasswordFaceResetInput(
+    @SerialName("identifier") val identifier: String,
+    @SerialName("device_hash") val deviceHash: String,
+    @SerialName("password") val password: String,
+    @SerialName("challenge_id") val challengeId: String,
+    @SerialName("captured_at") val capturedAt: String,
+    @SerialName("integrity_token") val integrityToken: String? = null,
+    @SerialName("device_proof") val deviceProof: String? = null,
+    @SerialName("attestation_chain") val attestationChain: List<String>? = null,
+    @SerialName("selfie_sha256") val selfieSha256: String,
+    @SerialName("gesture_sha256") val gestureSha256: String,
+    @SerialName("liveness_passed") val livenessPassed: Boolean,
+    @SerialName("liveness_action") val livenessAction: String,
+    @SerialName("signals") val signals: AttendanceSignals,
+)
+
+// schema: DeviceVerified
+@Serializable
+data class DeviceVerified(
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("device_status") val deviceStatus: String,
+)
+
+/** Body `POST /v1/auth/password/face-challenge` (D78). */
+@Serializable
+data class PasswordFaceChallengeRequest(
+    @SerialName("identifier") val identifier: String,
+    @SerialName("device_hash") val deviceHash: String,
+)
+
+/** Body `POST /v1/auth/password/reset-code` (D78). */
+@Serializable
+data class PasswordResetCodeRequest(
+    @SerialName("identifier") val identifier: String,
+    @SerialName("code") val code: String,
+    @SerialName("password") val password: String,
+)
+
 // schema: FaceStatus
 @Serializable
 data class FaceStatus(

@@ -70,6 +70,7 @@ import id.albahjah.hris.data.Me
 import id.albahjah.hris.data.MyAnnouncement
 import id.albahjah.hris.data.PURPOSE_CLOCK_IN
 import id.albahjah.hris.data.PURPOSE_CLOCK_OUT
+import id.albahjah.hris.data.PURPOSE_DEVICE_VERIFY
 import id.albahjah.hris.data.PURPOSE_FACE_ENROLL
 import id.albahjah.hris.data.PayslipSummary
 import id.albahjah.hris.data.TodayShift
@@ -213,7 +214,17 @@ fun HomeContent(
             }
             when (me.deviceStatus) {
                 "approved" -> {}
-                "pending" -> StatusBanner(Tone.Warning, HrisIcons.Smartphone, "HP menunggu persetujuan", "SDM perlu menyetujui HP ini sebelum Anda bisa presensi. Tarik layar ke bawah setelah disetujui.")
+                // HP baru bisa disetujui sendiri lewat wajah bila wajah sudah terdaftar (D78).
+                "pending" -> if (me.faceEnrolled) {
+                    StatusBanner(
+                        Tone.Warning,
+                        HrisIcons.Smartphone,
+                        "HP baru belum disetujui",
+                        "Verifikasi wajah Anda untuk langsung memakai HP ini, tanpa menunggu SDM. HP lama otomatis dilepas.",
+                    ) { BannerAction("Verifikasi wajah", enabled = true, onClick = { onCapture(PURPOSE_DEVICE_VERIFY) }) }
+                } else {
+                    StatusBanner(Tone.Warning, HrisIcons.Smartphone, "HP menunggu persetujuan", "SDM perlu menyetujui HP ini karena wajah Anda belum terdaftar. Tarik layar ke bawah setelah disetujui.")
+                }
                 else -> StatusBanner(Tone.Danger, HrisIcons.Smartphone, "HP tidak aktif", "HP ini sudah tidak terdaftar. Silakan hubungi SDM.")
             }
             // Masa tenggang kata sandi awal (D77): semua fitur masih bisa dipakai sampai batasnya.

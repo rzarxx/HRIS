@@ -65,3 +65,27 @@ func TestEnrollmentHashBindsSamplesAndConsent(t *testing.T) {
 		t.Fatal("gerakan tidak valid harus ditolak")
 	}
 }
+
+func TestFaceCheckHash(t *testing.T) {
+	when := time.Date(2026, 12, 3, 8, 2, 3, 500000000, time.FixedZone("WIB", 7*3600))
+	nonce, selfie, gesture := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("e", 64)
+	got, err := FaceCheckHash("device_verify", nonce, when, selfie, gesture)
+	if err != nil || got != hashFields([]string{"device_verify", nonce, "2026-12-03T01:02:03.5Z", selfie, gesture}) {
+		t.Fatalf("hash %s, %v", got, err)
+	}
+	other, err := FaceCheckHash("password_reset", nonce, when, selfie, gesture)
+	if err != nil || other == got {
+		t.Fatal("tujuan lain harus punya hash lain")
+	}
+	for _, purpose := range []string{"", "clock_in", "face_enroll"} {
+		if _, err := FaceCheckHash(purpose, nonce, when, selfie, gesture); err == nil {
+			t.Fatalf("tujuan %q harus ditolak", purpose)
+		}
+	}
+	if _, err := FaceCheckHash("device_verify", nonce, time.Time{}, selfie, gesture); err == nil {
+		t.Fatal("waktu kosong harus ditolak")
+	}
+	if _, err := FaceCheckHash("device_verify", nonce, when, "bad", gesture); err == nil {
+		t.Fatal("hash foto rusak harus ditolak")
+	}
+}

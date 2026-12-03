@@ -334,11 +334,11 @@ private fun ConsentCheck(checked: Boolean, onChange: (Boolean) -> Unit, text: St
 }
 
 @Composable
-fun PermissionContent(denied: Boolean, onRequest: () -> Unit, onOpenSettings: () -> Unit, onCancel: () -> Unit) {
+fun PermissionContent(denied: Boolean, onRequest: () -> Unit, onOpenSettings: () -> Unit, onCancel: () -> Unit, cameraOnly: Boolean = false) {
     StatusBarIcons(dark = true)
     CenterMessage(
-        title = "Izinkan kamera dan lokasi",
-        body = "Kamera dipakai untuk selfie verifikasi wajah, lokasi untuk memastikan Anda berada di tempat kerja.",
+        title = if (cameraOnly) "Izinkan kamera" else "Izinkan kamera dan lokasi",
+        body = if (cameraOnly) "Kamera dipakai untuk selfie verifikasi wajah." else "Kamera dipakai untuk selfie verifikasi wajah, lokasi untuk memastikan Anda berada di tempat kerja.",
         icon = HrisIcons.FaceScan,
         tone = Tone.Success,
         extra = {
@@ -347,7 +347,7 @@ fun PermissionContent(denied: Boolean, onRequest: () -> Unit, onOpenSettings: ()
                     Tone.Warning,
                     Icons.Filled.Info,
                     "Izin belum diberikan",
-                    "Bila tombol izin tidak memunculkan apa pun, buka pengaturan aplikasi lalu aktifkan Kamera dan Lokasi.",
+                    "Bila tombol izin tidak memunculkan apa pun, buka pengaturan aplikasi lalu aktifkan " + if (cameraOnly) "Kamera." else "Kamera dan Lokasi.",
                 )
             }
         },

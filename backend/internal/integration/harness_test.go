@@ -291,7 +291,7 @@ func fresh(t *testing.T, opt options) *httptest.Server {
 		Report:       report.NewHandler(report.NewService(q, authSvc.ResolveScope).WithPeriodRange(payrollSvc.RangeFor)),
 		Location:     location.NewHandler(location.NewService(appPool)),
 		Device:       device.NewHandler(device.NewService(appPool)),
-		Attendance:   attendance.NewHandler(attendance.NewService(appPool, attendanceOpt)),
+		Attendance:   attendance.NewHandler(attendance.NewService(appPool, attendanceOpt).WithAccounts(authSvc)).WithLimiter(limiter),
 		Shift:        shift.NewHandler(shift.NewService(appPool)),
 		Payroll:      payroll.NewHandler(payrollSvc),
 		Approval:     approval.NewHandler(approvalSvc),

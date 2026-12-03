@@ -76,7 +76,11 @@ import id.albahjah.hris.ui.FamilyForm
 import id.albahjah.hris.ui.PersonalDataContent
 import id.albahjah.hris.ui.HomeContent
 import id.albahjah.hris.ui.HrisTheme
+import id.albahjah.hris.ui.FaceCheckDone
+import id.albahjah.hris.ui.FaceCheckDoneContent
+import id.albahjah.hris.ui.ForgotForm
 import id.albahjah.hris.ui.ForgotPasswordContent
+import id.albahjah.hris.ui.ForgotStage
 import id.albahjah.hris.ui.LoginContent
 import id.albahjah.hris.ui.LoginForm
 import id.albahjah.hris.ui.UpdateRequiredContent
@@ -255,17 +259,33 @@ class ScreenshotTest {
 
     @Test
     fun forgotPassword() = shot {
-        ForgotPasswordContent(identifier = "2024.07.0153", busy = false, error = null, sent = null, onIdentifier = {}, onBack = {}, onSubmit = {})
+        forgot(ForgotForm(identifier = "2024.07.0153"))
     }
 
+    /** Kode OTP dari email (D78). */
     @Test
     fun forgotPasswordSent() = shot {
+        forgot(
+            ForgotForm(
+                stage = ForgotStage.Code,
+                identifier = "2024.07.0153",
+                code = "482",
+                notice = "Bila akun terdaftar dan memiliki email, kode dan tautan atur ulang kata sandi sudah dikirim.",
+            ),
+        )
+    }
+
+    /** Tanpa email: kata sandi baru lalu verifikasi wajah dari HP ini (D78). */
+    @Test
+    fun forgotPasswordFace() = shot {
+        forgot(ForgotForm(stage = ForgotStage.FacePassword, identifier = "2024.07.0153", error = "Ulangi kata sandi belum sama."))
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun forgot(form: ForgotForm) {
         ForgotPasswordContent(
-            identifier = "2024.07.0153",
-            busy = false,
-            error = null,
-            sent = "Bila akun terdaftar dan memiliki email, tautan untuk membuat kata sandi baru sudah dikirim.",
-            onIdentifier = {}, onBack = {}, onSubmit = {},
+            form = form, onIdentifier = {}, onCode = {}, onPassword = {}, onConfirm = {}, onBack = {},
+            onSendCode = {}, onUseFace = {}, onSubmitCode = {}, onStartFace = {},
         )
     }
 
@@ -304,6 +324,22 @@ class ScreenshotTest {
             refreshing = false, crash = null, todayShift = shift,
             onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
         )
+    }
+
+    /** HP baru dengan wajah terdaftar: bisa disetujui sendiri lewat wajah (D78). */
+    @Test
+    fun homeNewDeviceFace() = shot {
+        HomeContent(
+            me = me.copy(deviceStatus = "pending"), today = null, now = now.withHour(7),
+            refreshing = false, crash = null, todayShift = shift,
+            onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
+        )
+    }
+
+    /** Hasil verifikasi wajah mandiri (D78). */
+    @Test
+    fun faceCheckDone() = shot {
+        FaceCheckDoneContent(FaceCheckDone("HP disetujui", "HP ini sekarang terdaftar dan siap dipakai presensi. HP lama otomatis dilepas.", "Kembali ke beranda"), onDone = {})
     }
 
     @Test

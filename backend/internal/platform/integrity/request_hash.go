@@ -43,6 +43,20 @@ func EnrollmentHash(nonce string, latitude, longitude float64, capturedAt time.T
 	return hashFields(append(fields, gestureSHA256)), nil
 }
 
+// FaceCheckPurposes adalah tujuan verifikasi wajah tanpa lokasi (D78).
+var FaceCheckPurposes = map[string]bool{"device_verify": true, "password_reset": true}
+
+// FaceCheckHash mengikat selfie dan foto gerakan ke challenge verifikasi wajah mandiri (D78):
+// menyetujui HP baru atau mengatur ulang kata sandi. Lokasi tidak ikut, karena keduanya boleh dilakukan
+// di mana saja; tujuan ikut diikat agar bukti satu alur tidak bisa dipakai di alur lain.
+func FaceCheckHash(purpose, nonce string, capturedAt time.Time, selfieSHA256, gestureSHA256 string) (string, error) {
+	if !FaceCheckPurposes[purpose] || !isLowerHex32(nonce) || capturedAt.IsZero() || capturedAt.UTC().Year() < 1 || capturedAt.UTC().Year() > 9999 ||
+		!isLowerHex32(selfieSHA256) || !isLowerHex32(gestureSHA256) {
+		return "", ErrInvalid
+	}
+	return hashFields([]string{purpose, nonce, capturedAt.UTC().Format(time.RFC3339Nano), selfieSHA256, gestureSHA256}), nil
+}
+
 func canonicalLocation(nonce string, latitude, longitude float64, capturedAt time.Time) ([]string, error) {
 	if !isLowerHex32(nonce) || capturedAt.IsZero() || capturedAt.UTC().Year() < 1 || capturedAt.UTC().Year() > 9999 ||
 		math.IsNaN(latitude) || math.IsNaN(longitude) || math.IsInf(latitude, 0) || math.IsInf(longitude, 0) ||

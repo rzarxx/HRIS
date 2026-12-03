@@ -446,18 +446,30 @@ func (s *Service) Enroll(ctx context.Context, p auth.Principal, ip *netip.Addr, 
 		}
 	}
 	var remotePermissionID uuid.UUID
+	// previous adalah template lama yang harus cocok bila daftar ulang di luar kantor tanpa izin SDM.
+	var previous *faceTemplate
 	if s.enrollRequiresGeofence() {
 		if _, ok, err := s.matchLocation(ctx, p.EmployeeID, point); err != nil {
 			return FaceStatus{}, err
 		} else if !ok {
 			permission, err := s.q.GetRemoteFacePermission(ctx, store.GetRemoteFacePermissionParams{EmployeeID: p.EmployeeID, Now: pgconv.Time(s.opt.Now())})
-			if pgconv.IsNoRows(err) {
-				return FaceStatus{}, httpx.NewError(http.StatusUnprocessableEntity, "GEOFENCE_OUT", "Daftarkan wajah di lokasi kantor atau minta izin SDM.")
-			}
-			if err != nil {
+			switch {
+			case err == nil:
+				remotePermissionID = permission.ID
+			case !pgconv.IsNoRows(err):
 				return FaceStatus{}, err
+			default:
+				// Tanpa izin SDM, daftar ulang di luar kantor boleh bila wajah baru cocok dengan template
+				// lama (D78). Pendaftaran pertama tetap di kantor.
+				tpl, err := s.activeTemplate(ctx, p.EmployeeID)
+				if errors.Is(err, errNoTemplate) || (err == nil && tpl.modelVersion != s.opt.Faces.Model()) {
+					return FaceStatus{}, httpx.NewError(http.StatusUnprocessableEntity, "GEOFENCE_OUT", "Daftarkan wajah di lokasi kantor atau minta izin SDM.")
+				}
+				if err != nil {
+					return FaceStatus{}, err
+				}
+				previous = &tpl
 			}
-			remotePermissionID = permission.ID
 		}
 	}
 
@@ -515,6 +527,15 @@ func (s *Service) Enroll(ctx context.Context, p auth.Principal, ip *netip.Addr, 
 	if template == nil {
 		return FaceStatus{}, httpx.Validation(map[string]string{"samples": "Foto wajah belum terbaca dengan jelas. Silakan ulangi."})
 	}
+	detail := map[string]any{"model_version": s.opt.Faces.Model(), "samples": len(captures), "device_id": device.ID.String(), "remote_permission_used": remotePermissionID != uuid.Nil, "matched_previous": previous != nil}
+	if previous != nil {
+		similarity := face.Cosine(template, previous.vector)
+		if similarity < s.faceThresholdPass() {
+			return FaceStatus{}, httpx.NewError(http.StatusUnprocessableEntity, "GEOFENCE_OUT",
+				"Wajah baru belum cocok dengan wajah terdaftar. Daftarkan ulang di lokasi kantor atau minta izin SDM.")
+		}
+		detail["previous_score"] = scoreOf(similarity).Decimal.String()
+	}
 	enc, err := s.opt.Cipher.Encrypt(encodeEmbedding(template))
 	if err != nil {
 		return FaceStatus{}, err
@@ -547,13 +568,21 @@ func (s *Service) Enroll(ctx context.Context, p auth.Principal, ip *netip.Addr, 
 		}
 		return audit.Write(ctx, q, audit.Entry{
 			UserID: audit.Actor(p.UserID), Action: audit.FaceEnrolled, Entity: "employee", EntityID: p.EmployeeID, IP: ip,
-			Detail: map[string]any{"model_version": model, "samples": len(captures), "replaced": replaced > 0, "device_id": device.ID.String(), "remote_permission_used": remotePermissionID != uuid.Nil},
+			Detail: withReplaced(detail, replaced > 0),
 		})
 	})
 	if err != nil {
 		return FaceStatus{}, err
 	}
+	if previous != nil && s.accounts != nil {
+		s.accounts.NotifySecurity(ctx, p.UserID, "face_reenrolled", "Wajah didaftarkan ulang dari luar kantor lewat kecocokan dengan wajah lama")
+	}
 	return FaceStatus{Enrolled: true, ModelVersion: &row.ModelVersion, EnrolledAt: pgconv.TimeString(row.CreatedAt)}, nil
+}
+
+func withReplaced(detail map[string]any, replaced bool) map[string]any {
+	detail["replaced"] = replaced
+	return detail
 }
 
 // ResetFace menonaktifkan template wajah seorang Pejuang agar ia mendaftar ulang. Hanya SDM, bukan

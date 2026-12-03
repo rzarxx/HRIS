@@ -34,6 +34,8 @@ func TestRemoteFacePermission(t *testing.T) {
 	f.enroll(t, enrollSamples(), map[string]any{"latitude": officeLat + 0.05, "liveness_passed": false}).wantError(t, http.StatusUnprocessableEntity, "LIVENESS_FAILED")
 	// Kegagalan tidak mengonsumsi izin, tetapi hanya satu pendaftaran berhasil.
 	f.enroll(t, enrollSamples(), outside).want(t, http.StatusCreated)
+	// Wajah lama dilepas agar sisa tes memeriksa izin; daftar ulang yang cocok diuji di TestFaceReenrollAnywhereWhenMatching (D78).
+	f.sdm.do(http.MethodPost, "/v1/admin/employees/"+f.account.employeeID+"/face/reset", map[string]any{"reason": "uji izin"}).want(t, http.StatusNoContent)
 	f.enroll(t, enrollSamples(), outside).wantError(t, http.StatusUnprocessableEntity, "GEOFENCE_OUT")
 	var present bool
 	if err := ownerPool.QueryRow(context.Background(), `SELECT EXISTS(SELECT 1 FROM face_remote_permissions WHERE employee_id=$1)`, f.account.employeeID).Scan(&present); err != nil || present {

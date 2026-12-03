@@ -105,7 +105,19 @@ fun LoginScreen(
     // Footer bisa diubah super admin; dimuat tanpa login dan disimpan untuk tampilan luring.
     LaunchedEffect(Unit) { repository.refreshBranding() }
     if (forgot) {
-        ForgotPasswordScreen(repository, server, identifier, onBack = { forgot = false })
+        ForgotPasswordScreen(
+            repository,
+            server,
+            identifier,
+            onBack = { forgot = false },
+            onReset = {
+                // Kata sandi tersimpan sudah tidak berlaku setelah reset (D78).
+                saved?.forgetPassword()
+                password = ""
+                passwordSaved = false
+                error = null
+            },
+        )
         return
     }
 
@@ -339,35 +351,128 @@ fun LoginContent(
     }
 }
 
-/** Lupa kata sandi (D30): meminta tautan ke email akun, lalu kata sandi baru dibuat di halaman web. */
+/** Tahap layar Lupa kata sandi (D30, D78). */
+enum class ForgotStage {
+    /** Isi NIPY, email, atau nomor WA lalu pilih cara. */
+    Ask,
+    /** Kode OTP sudah dikirim ke email; isi kode dan kata sandi baru. */
+    Code,
+    /** Tanpa email: isi kata sandi baru, lalu verifikasi wajah dari HP ini. */
+    FacePassword,
+    /** Kata sandi baru tersimpan. */
+    Done,
+}
+
+/** Isian layar Lupa kata sandi; dipisah agar bisa dirender tanpa jaringan. */
+data class ForgotForm(
+    val stage: ForgotStage = ForgotStage.Ask,
+    val identifier: String = "",
+    val code: String = "",
+    val password: String = "",
+    val confirm: String = "",
+    val busy: Boolean = false,
+    val error: String? = null,
+    val notice: String? = null,
+)
+
+/** Pemeriksaan kata sandi baru di HP sebelum dikirim; server tetap memeriksa ulang. */
+fun newPasswordProblem(password: String, confirm: String): String? = when {
+    password.length < 6 -> "Kata sandi baru minimal 6 karakter."
+    password != confirm -> "Ulangi kata sandi belum sama."
+    else -> null
+}
+
+/**
+ * Lupa kata sandi (D30, D78): kode OTP lewat email, atau verifikasi wajah dari HP yang sudah disetujui
+ * bila akun tidak punya email. Keduanya tanpa menghubungi SDM.
+ */
 @Composable
-fun ForgotPasswordScreen(repository: Repository, server: String, initialIdentifier: String, onBack: () -> Unit) {
+fun ForgotPasswordScreen(
+    repository: Repository,
+    server: String,
+    initialIdentifier: String,
+    onBack: () -> Unit,
+    onReset: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
+    var stage by rememberSaveable { mutableStateOf(ForgotStage.Ask) }
     var identifier by rememberSaveable { mutableStateOf(initialIdentifier) }
+    var code by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirm by rememberSaveable { mutableStateOf("") }
     var busy by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var sent by rememberSaveable { mutableStateOf<String?>(null) }
+    var notice by rememberSaveable { mutableStateOf<String?>(null) }
+    var faceActive by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(onBack = onBack)
-    ForgotPasswordContent(
-        identifier = identifier,
-        busy = busy,
-        error = error,
-        sent = sent,
-        onIdentifier = { identifier = it },
-        onBack = onBack,
-        onSubmit = {
-            if (busy || identifier.isBlank()) return@ForgotPasswordContent
-            busy = true
+    fun launchBusy(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                error = e.toApiError().message
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    if (faceActive) {
+        BackHandler { faceActive = false }
+        FaceCheckScreen(
+            title = "Atur ulang kata sandi",
+            loadChallenge = { repository.passwordFaceChallenge(server, identifier) },
+            send = { challenge, selfie, gesture, risk ->
+                repository.passwordFaceReset(identifier, password, challenge, selfie, gesture, risk)
+                onReset()
+                FaceCheckDone("Kata sandi baru tersimpan", "Silakan masuk dengan kata sandi baru. Semua sesi lama sudah dikeluarkan.", "Masuk sekarang")
+            },
+            onClose = { faceActive = false },
+            onDone = onBack,
+        )
+        return
+    }
+
+    BackHandler {
+        if (stage == ForgotStage.Ask || stage == ForgotStage.Done) onBack() else {
+            stage = ForgotStage.Ask
             error = null
-            scope.launch {
-                try {
-                    sent = repository.forgotPassword(server, identifier)
-                } catch (e: Exception) {
-                    error = e.toApiError().message
-                } finally {
-                    busy = false
-                }
+        }
+    }
+    ForgotPasswordContent(
+        form = ForgotForm(stage, identifier, code, password, confirm, busy, error, notice),
+        onIdentifier = { identifier = it },
+        onCode = { code = it.filter(Char::isDigit).take(6) },
+        onPassword = { password = it },
+        onConfirm = { confirm = it },
+        onBack = onBack,
+        onSendCode = {
+            if (identifier.isNotBlank()) launchBusy {
+                notice = repository.forgotPassword(server, identifier)
+                code = ""
+                stage = ForgotStage.Code
+            }
+        },
+        onUseFace = {
+            error = null
+            stage = ForgotStage.FacePassword
+        },
+        onSubmitCode = {
+            val problem = if (code.length != 6) "Kode berisi 6 angka dari email." else newPasswordProblem(password, confirm)
+            if (problem != null) error = problem else launchBusy {
+                repository.resetPasswordWithCode(server, identifier, code, password)
+                onReset()
+                stage = ForgotStage.Done
+            }
+        },
+        onStartFace = {
+            val problem = newPasswordProblem(password, confirm)
+            if (problem != null) error = problem else {
+                error = null
+                faceActive = true
             }
         },
     )
@@ -375,13 +480,16 @@ fun ForgotPasswordScreen(repository: Repository, server: String, initialIdentifi
 
 @Composable
 fun ForgotPasswordContent(
-    identifier: String,
-    busy: Boolean,
-    error: String?,
-    sent: String?,
+    form: ForgotForm,
     onIdentifier: (String) -> Unit,
+    onCode: (String) -> Unit,
+    onPassword: (String) -> Unit,
+    onConfirm: (String) -> Unit,
     onBack: () -> Unit,
-    onSubmit: () -> Unit,
+    onSendCode: () -> Unit,
+    onUseFace: () -> Unit,
+    onSubmitCode: () -> Unit,
+    onStartFace: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().background(Hc.Canvas)) {
         TopBar("Lupa kata sandi", onBack)
@@ -393,43 +501,115 @@ fun ForgotPasswordContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (sent != null) {
-                StatusBanner(Tone.Success, Icons.Filled.CheckCircle, "Permintaan terkirim", sent)
-                Text(
-                    "Buka tautan di email untuk membuat kata sandi baru. Tautan berlaku 1 jam dan hanya bisa dipakai sekali. " +
-                        "Periksa juga folder spam. Bila akun belum memiliki email, hubungi SDM.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Hc.InkSoft,
-                )
-                PrimaryButton(text = "Kembali ke halaman masuk", onClick = onBack, modifier = Modifier.padding(top = 8.dp))
-            } else {
-                SectionCard {
+            when (form.stage) {
+                ForgotStage.Ask -> {
+                    SectionCard {
+                        Text(
+                            "Tulis NIPY, email, atau nomor WA Anda, lalu pilih cara membuat kata sandi baru.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Hc.InkSoft,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Field(
+                            value = form.identifier,
+                            onChange = onIdentifier,
+                            label = "NIPY, email, atau nomor WA",
+                            icon = Icons.Filled.Person,
+                            keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+                            onDone = onSendCode,
+                        )
+                    }
+                    if (form.error != null) StatusBanner(Tone.Danger, Icons.Filled.Warning, "Belum terkirim", form.error)
+                    PrimaryButton(
+                        text = "Kirim kode ke email",
+                        onClick = onSendCode,
+                        enabled = form.identifier.isNotBlank(),
+                        loading = form.busy,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                     Text(
-                        "Tulis NIPY, email, atau nomor WA Anda. Tautan untuk membuat kata sandi baru dikirim ke email yang terdaftar di akun.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        "Tidak punya email atau tidak bisa membukanya? Verifikasi wajah dari HP yang biasa Anda pakai presensi.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = Hc.InkSoft,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
-                    Spacer(Modifier.height(16.dp))
-                    Field(
-                        value = identifier,
-                        onChange = onIdentifier,
-                        label = "NIPY, email, atau nomor WA",
-                        icon = Icons.Filled.Person,
-                        keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
-                        onDone = onSubmit,
-                    )
+                    SecondaryButton(text = "Verifikasi wajah di HP ini", onClick = { if (form.identifier.isNotBlank()) onUseFace() })
                 }
-                if (error != null) StatusBanner(Tone.Danger, Icons.Filled.Warning, "Belum terkirim", error)
-                PrimaryButton(
-                    text = "Kirim tautan",
-                    onClick = onSubmit,
-                    enabled = identifier.isNotBlank(),
-                    loading = busy,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+                ForgotStage.Code -> {
+                    StatusBanner(Tone.Success, Icons.Filled.CheckCircle, "Periksa email Anda", form.notice ?: "Kode dikirim ke email terdaftar.")
+                    SectionCard {
+                        Text(
+                            "Masukkan 6 angka kode dari email beserta kata sandi baru. Kode berlaku 1 jam dan hangus setelah 5 kali salah. Periksa juga folder spam.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Hc.InkSoft,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Field(
+                            value = form.code,
+                            onChange = onCode,
+                            label = "Kode dari email",
+                            icon = Icons.Filled.Lock,
+                            keyboard = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        NewPasswordFields(form, onPassword, onConfirm, onSubmitCode)
+                    }
+                    if (form.error != null) StatusBanner(Tone.Danger, Icons.Filled.Warning, "Belum tersimpan", form.error)
+                    PrimaryButton(text = "Simpan kata sandi baru", onClick = onSubmitCode, loading = form.busy, modifier = Modifier.padding(top = 4.dp))
+                    TextButton(onClick = onSendCode, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) {
+                        Text("Kirim ulang kode", color = Hc.BrandDark)
+                    }
+                    TextButton(onClick = onUseFace, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) {
+                        Text("Pakai verifikasi wajah", color = Hc.BrandDark)
+                    }
+                }
+                ForgotStage.FacePassword -> {
+                    SectionCard {
+                        Text(
+                            "Buat kata sandi baru, lalu cocokkan wajah Anda. Hanya bisa dari HP yang sudah disetujui untuk akun ${form.identifier.trim()} dan wajah yang sudah didaftarkan.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Hc.InkSoft,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        NewPasswordFields(form, onPassword, onConfirm, onStartFace)
+                    }
+                    if (form.error != null) StatusBanner(Tone.Danger, Icons.Filled.Warning, "Periksa isian", form.error)
+                    PrimaryButton(text = "Lanjut verifikasi wajah", onClick = onStartFace, modifier = Modifier.padding(top = 4.dp))
+                }
+                ForgotStage.Done -> {
+                    StatusBanner(
+                        Tone.Success,
+                        Icons.Filled.CheckCircle,
+                        "Kata sandi baru tersimpan",
+                        "Silakan masuk dengan kata sandi baru. Semua sesi lama sudah dikeluarkan dan akun yang terkunci sudah dibuka.",
+                    )
+                    PrimaryButton(text = "Kembali ke halaman masuk", onClick = onBack, modifier = Modifier.padding(top = 8.dp))
+                }
             }
         }
     }
+}
+
+@Composable
+private fun NewPasswordFields(form: ForgotForm, onPassword: (String) -> Unit, onConfirm: (String) -> Unit, onDone: () -> Unit) {
+    Field(
+        value = form.password,
+        onChange = onPassword,
+        label = "Kata sandi baru",
+        icon = Icons.Filled.Lock,
+        hidden = true,
+        keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+    )
+    Spacer(Modifier.height(12.dp))
+    Field(
+        value = form.confirm,
+        onChange = onConfirm,
+        label = "Ulangi kata sandi baru",
+        icon = Icons.Filled.Lock,
+        hidden = true,
+        keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        onDone = onDone,
+    )
 }
 
 @Composable

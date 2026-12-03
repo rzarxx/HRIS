@@ -373,6 +373,58 @@ func lockDevice(ctx context.Context, q *store.Queries, id uuid.UUID) (store.Devi
 	return d, nil
 }
 
+// activate menyetujui perangkat, lalu mencabut perangkat approved lama beserta sesinya (F16).
+func activate(ctx context.Context, q *store.Queries, actor uuid.NullUUID, d store.Device, ip *netip.Addr, detail map[string]any) error {
+	replaced, err := q.ReplaceApprovedDevices(ctx, store.ReplaceApprovedDevicesParams{Actor: actor, EmployeeID: d.EmployeeID, KeepID: d.ID})
+	if err != nil {
+		return err
+	}
+	for _, old := range replaced {
+		if err := q.RevokeDeviceSessions(ctx, store.RevokeDeviceSessionsParams{Reason: pgtype.Text{String: reasonReplaced, Valid: true}, DeviceID: uuid.NullUUID{UUID: old, Valid: true}}); err != nil {
+			return err
+		}
+		if err := audit.Write(ctx, q, audit.Entry{
+			UserID: actor, Action: audit.DeviceRevoked, Entity: "device", EntityID: old,
+			Detail: map[string]any{"reason": reasonReplaced}, IP: ip,
+		}); err != nil {
+			return err
+		}
+	}
+	if err := q.ApproveDevice(ctx, store.ApproveDeviceParams{Actor: actor, ID: d.ID}); err != nil {
+		return err
+	}
+	return audit.Write(ctx, q, audit.Entry{UserID: actor, Action: audit.DeviceApproved, Entity: "device", EntityID: d.ID, IP: ip, Detail: detail})
+}
+
+// errSelfVerifyUnavailable dipakai bila HP ini tidak bisa disetujui sendiri, mis. sudah dicabut SDM.
+func errSelfVerifyUnavailable() error {
+	return httpx.NewError(http.StatusConflict, "DEVICE_SELF_VERIFY_UNAVAILABLE", "HP ini tidak bisa disetujui lewat verifikasi wajah. Silakan hubungi SDM.")
+}
+
+// SelfApprove menyetujui HP yang masih menunggu milik Pejuang sendiri setelah wajahnya cocok dengan
+// template terdaftar (D78), dalam transaksi pemanggil. HP lama dicabut seperti persetujuan SDM. HP yang
+// dicabut SDM tetap harus lewat SDM.
+func SelfApprove(ctx context.Context, q *store.Queries, p auth.Principal, id uuid.UUID, ip *netip.Addr, detail map[string]any) error {
+	d, err := lockDevice(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	if d.EmployeeID != p.EmployeeID {
+		return httpx.ErrNotFound()
+	}
+	switch d.Status {
+	case store.DeviceStatusApproved:
+		return nil
+	case store.DeviceStatusRevoked:
+		return errSelfVerifyUnavailable()
+	}
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	detail["method"] = "face"
+	return activate(ctx, q, audit.Actor(p.UserID), d, ip, detail)
+}
+
 // Approve menyetujui perangkat dan mencabut perangkat lama beserta sesinya (F16).
 // Peninjau tidak boleh menyetujui perangkatnya sendiri, supaya akun peninjau yang dicuri
 // tidak bisa langsung memasang HP baru.
@@ -392,25 +444,7 @@ func (s *Service) Approve(ctx context.Context, p auth.Principal, ip *netip.Addr,
 		case store.DeviceStatusRevoked:
 			return errRevoked()
 		}
-		replaced, err := q.ReplaceApprovedDevices(ctx, store.ReplaceApprovedDevicesParams{Actor: actor, EmployeeID: d.EmployeeID, KeepID: id})
-		if err != nil {
-			return err
-		}
-		for _, old := range replaced {
-			if err := q.RevokeDeviceSessions(ctx, store.RevokeDeviceSessionsParams{Reason: pgtype.Text{String: reasonReplaced, Valid: true}, DeviceID: uuid.NullUUID{UUID: old, Valid: true}}); err != nil {
-				return err
-			}
-			if err := audit.Write(ctx, q, audit.Entry{
-				UserID: actor, Action: audit.DeviceRevoked, Entity: "device", EntityID: old,
-				Detail: map[string]any{"reason": reasonReplaced}, IP: ip,
-			}); err != nil {
-				return err
-			}
-		}
-		if err := q.ApproveDevice(ctx, store.ApproveDeviceParams{Actor: actor, ID: id}); err != nil {
-			return err
-		}
-		return audit.Write(ctx, q, audit.Entry{UserID: actor, Action: audit.DeviceApproved, Entity: "device", EntityID: id, IP: ip})
+		return activate(ctx, q, actor, d, ip, nil)
 	})
 	if err != nil {
 		return AdminDevice{}, err

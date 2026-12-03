@@ -53,6 +53,19 @@ object RequestHash {
         return hashFields(listOf("face_enroll") + fields + listOf(consentVersion, action) + samples + listOf(gestureSha256))
     }
 
+    /**
+     * Verifikasi wajah mandiri tanpa lokasi (D78): `tujuan|nonce|captured_at|selfie_sha256|gesture_sha256`,
+     * dengan tujuan `device_verify` atau `password_reset`.
+     */
+    fun faceCheck(purpose: String, nonce: String, capturedAt: String, selfieSha256: String, gestureSha256: String): String {
+        require(purpose == "device_verify" || purpose == "password_reset") { "Tujuan verifikasi wajah tidak valid" }
+        require(HEX_32.matches(nonce)) { "Nonce harus hex 64 karakter huruf kecil" }
+        require(HEX_32.matches(selfieSha256) && HEX_32.matches(gestureSha256)) { "Hash foto harus hex 64 karakter huruf kecil" }
+        val at = Instant.parse(capturedAt)
+        require(at.atZone(ZoneOffset.UTC).year in 1..9999) { "Tahun waktu tangkap di luar batas" }
+        return hashFields(listOf(purpose, nonce, formatRfc3339Nano(at), selfieSha256, gestureSha256))
+    }
+
     private fun canonicalLocation(nonce: String, latitude: Double, longitude: Double, capturedAt: Instant): List<String> {
         val year = capturedAt.atZone(ZoneOffset.UTC).year
         require(HEX_32.matches(nonce)) { "Nonce harus hex 64 karakter huruf kecil" }

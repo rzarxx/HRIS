@@ -218,8 +218,8 @@ func TestEmployeeImport(t *testing.T) {
 	if len(listed) != 3 || listed[1][2] == "" || !strings.HasPrefix(listed[1][2], "@") {
 		t.Errorf("daftar kata sandi: %v", listed)
 	}
-	login(t, srv, created.nip, created.password).do(http.MethodGet, "/v1/announcements/active", nil).
-		wantError(t, http.StatusForbidden, "PASSWORD_CHANGE_REQUIRED")
+	// Selama masa tenggang kata sandi awal (D77) Pejuang hasil impor sudah bisa memakai fitur.
+	login(t, srv, created.nip, created.password).do(http.MethodGet, "/v1/announcements/active", nil).want(t, http.StatusOK)
 	login(t, srv, "6281255550001", created.password)
 
 	var children int

@@ -278,8 +278,9 @@ fun MainScreen(
         }
     }
 
-    // Masuk dengan kata sandi awal: layar ganti kata sandi langsung disodorkan dan tidak bisa dilewati (D53).
-    if (current.mustChangePassword) {
+    // Kata sandi awal lewat masa tenggang 2 hari: tetap masuk, tetapi hanya halaman ganti kata sandi yang
+    // terbuka dan tidak bisa dilewati (D77). Selama masa tenggang Beranda menampilkan pengingat.
+    if (passwordLocked(current, currentTime)) {
         BackHandler { /* tidak bisa kembali sebelum kata sandi diganti; pakai tombol Keluar */ }
         ChangePasswordScreen(repository, onBack = {}, onChanged = { reload++ }, required = true, onLogout = logout)
         return
@@ -449,7 +450,7 @@ fun MainScreen(
             ),
             notifications = notices.unreadRequests,
             // Tunggu pop-up pengumuman selesai agar panduan tidak bertumpuk dengannya.
-            showTour = repository.prefs.showHomeTour && popup == null && !current.mustChangePassword,
+            showTour = repository.prefs.showHomeTour && popup == null && !passwordLocked(current, currentTime),
             onTourDone = { repository.prefs.finishHomeTour() },
             onTour = { repository.prefs.replayHomeTour(); tab = MainTab.Home },
             onNotification = {

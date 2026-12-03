@@ -26,7 +26,8 @@ type Principal struct {
 	SessionID  uuid.UUID
 	Role       string
 	DeviceID   uuid.UUID
-	// Syarat yang belum dipenuhi; fitur selain akun sendiri ditolak sampai dipenuhi.
+	// Syarat yang belum dipenuhi; fitur selain akun sendiri ditolak sampai dipenuhi. MustChangePassword
+	// hanya benar bila kata sandi awal sudah lewat masa tenggang (D77).
 	MustChangePassword bool
 	MFASetupRequired   bool
 }

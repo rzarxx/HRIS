@@ -270,6 +270,8 @@ func (q *Queries) GetDeviceStatus(ctx context.Context, id uuid.UUID) (DeviceStat
 
 const getMe = `-- name: GetMe :one
 SELECT u.id AS user_id, u.employee_id, u.role, u.email, u.must_change_password, u.mfa_required,
+       u.initial_password_expires_at,
+       (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        e.full_name, e.nip, e.position, e.phone, e.photo_updated_at, (e.photo_key IS NOT NULL)::boolean AS has_photo,
        s.id AS subdivision_id, s.name AS subdivision_name,
        d.id AS division_id, d.name AS division_name
@@ -281,22 +283,24 @@ WHERE u.id = $1
 `
 
 type GetMeRow struct {
-	UserID             uuid.UUID
-	EmployeeID         uuid.UUID
-	Role               UserRole
-	Email              pgtype.Text
-	MustChangePassword bool
-	MfaRequired        bool
-	FullName           string
-	Nip                string
-	Position           pgtype.Text
-	Phone              pgtype.Text
-	PhotoUpdatedAt     pgtype.Timestamptz
-	HasPhoto           bool
-	SubdivisionID      uuid.UUID
-	SubdivisionName    string
-	DivisionID         uuid.UUID
-	DivisionName       string
+	UserID                   uuid.UUID
+	EmployeeID               uuid.UUID
+	Role                     UserRole
+	Email                    pgtype.Text
+	MustChangePassword       bool
+	MfaRequired              bool
+	InitialPasswordExpiresAt pgtype.Timestamptz
+	PasswordChangeRequired   bool
+	FullName                 string
+	Nip                      string
+	Position                 pgtype.Text
+	Phone                    pgtype.Text
+	PhotoUpdatedAt           pgtype.Timestamptz
+	HasPhoto                 bool
+	SubdivisionID            uuid.UUID
+	SubdivisionName          string
+	DivisionID               uuid.UUID
+	DivisionName             string
 }
 
 func (q *Queries) GetMe(ctx context.Context, id uuid.UUID) (GetMeRow, error) {
@@ -309,6 +313,8 @@ func (q *Queries) GetMe(ctx context.Context, id uuid.UUID) (GetMeRow, error) {
 		&i.Email,
 		&i.MustChangePassword,
 		&i.MfaRequired,
+		&i.InitialPasswordExpiresAt,
+		&i.PasswordChangeRequired,
 		&i.FullName,
 		&i.Nip,
 		&i.Position,
@@ -343,7 +349,9 @@ func (q *Queries) GetPendingEmailChange(ctx context.Context, arg GetPendingEmail
 
 const getSessionAuthState = `-- name: GetSessionAuthState :one
 SELECT (s.revoked_at IS NULL AND s.absolute_expires_at > now() AND u.is_active)::boolean AS is_active,
-       u.must_change_password,
+       -- Fitur dikunci bila kata sandi awal lewat masa tenggang (D77) atau tanpa batas; SDM dan super admin
+       -- selalu langsung dikunci karena kata sandi awal mudah ditebak dan aksesnya luas.
+       (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        u.mfa_required,
        u.role,
        s.user_id, u.employee_id, s.client, s.device_id,
@@ -357,16 +365,16 @@ WHERE s.id = $1
 `
 
 type GetSessionAuthStateRow struct {
-	IsActive           bool
-	MustChangePassword bool
-	MfaRequired        bool
-	Role               UserRole
-	UserID             uuid.UUID
-	EmployeeID         uuid.UUID
-	Client             string
-	DeviceID           uuid.NullUUID
-	DeviceActive       bool
-	MfaEnabled         bool
+	IsActive               bool
+	PasswordChangeRequired bool
+	MfaRequired            bool
+	Role                   UserRole
+	UserID                 uuid.UUID
+	EmployeeID             uuid.UUID
+	Client                 string
+	DeviceID               uuid.NullUUID
+	DeviceActive           bool
+	MfaEnabled             bool
 }
 
 // Status sesi + syarat yang harus dipenuhi sebelum memakai fitur lain.
@@ -375,7 +383,7 @@ func (q *Queries) GetSessionAuthState(ctx context.Context, id uuid.UUID) (GetSes
 	var i GetSessionAuthStateRow
 	err := row.Scan(
 		&i.IsActive,
-		&i.MustChangePassword,
+		&i.PasswordChangeRequired,
 		&i.MfaRequired,
 		&i.Role,
 		&i.UserID,

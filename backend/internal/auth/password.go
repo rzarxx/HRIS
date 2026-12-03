@@ -22,7 +22,7 @@ const (
 
 // Kata sandi awal (D53) tersusun dari nama depan dan tahun, sehingga siapa pun yang tahu formatnya bisa
 // menebaknya tanpa memecahkan hash; biaya hash tinggi tidak menambah perlindungan. Perlindungannya adalah
-// masa berlaku 72 jam dan wajib ganti saat login pertama. Parameter ringan ini membuat impor massal ratusan
+// masa tenggang 2 hari dan wajib ganti saat login pertama. Parameter ringan ini membuat impor massal ratusan
 // Pejuang selesai dalam satu request. Kata sandi pilihan sendiri tetap memakai parameter penuh di atas.
 const (
 	initialArgonMemoryKiB   = 4 * 1024

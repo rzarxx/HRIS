@@ -10,7 +10,6 @@ const ERROR_MESSAGES: Partial<Record<ErrorCode, string>> = {
   AUTH_INVALID_CREDENTIALS: "NIPY, email, nomor WA, atau kata sandi belum sesuai. Silakan periksa kembali.",
   AUTH_ACCOUNT_LOCKED: "Akun sedang dikunci sementara. Silakan coba lagi nanti atau hubungi SDM.",
   AUTH_MFA_INVALID: "Kode verifikasi belum sesuai. Silakan periksa kembali.",
-  AUTH_INITIAL_PASSWORD_EXPIRED: "Masa berlaku kata sandi awal (72 jam) sudah habis. Silakan minta SDM untuk mengatur ulang kata sandi Anda.",
   CONFLICT_HAS_DEPENDENTS: "Data ini masih digunakan data lain, jadi belum bisa dihapus.",
   CONFLICT_SELF_ACTION: "Tindakan ini tidak dapat dilakukan pada akun atau perangkat Anda sendiri.",
   AUTH_TOKEN_INVALID: "Sesi berakhir, silakan masuk kembali.",

@@ -291,7 +291,7 @@ fun ChangePasswordContent(
                 FigmaCard(
                     title = "Kata sandi baru",
                     subtitle = if (required) {
-                        "Anda masuk dengan kata sandi awal dari SDM. Demi keamanan akun, buat kata sandi sendiri sekarang. Minimal 6 karakter."
+                        "Presensi dan fitur lain dikunci sampai Anda mengganti kata sandi awal dari SDM. Buat kata sandi sendiri sekarang, minimal 6 karakter."
                     } else {
                         "Minimal 6 karakter. Setelah diganti, sesi di perangkat lain akan keluar."
                     },

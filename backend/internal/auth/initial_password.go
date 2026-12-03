@@ -12,9 +12,12 @@ import (
 // InitialPassword membuat kata sandi awal "@" + nama depan + tahun pembuatan (WIB), misalnya
 // @Siti2026 (D53). Polanya bisa ditebak, jadi akun selalu dibuat dengan must_change_password
 // dan dilindungi lockout; kata sandi pilihan pengguna tetap mengikuti ValidatePassword.
-// InitialPasswordTTL membatasi berlakunya kata sandi awal. Lewat dari itu login ditolak
-// AUTH_INITIAL_PASSWORD_EXPIRED dan SDM perlu mereset ulang (D53).
-const InitialPasswordTTL = 72 * time.Hour
+//
+// InitialPasswordTTL adalah masa tenggang kata sandi awal akun non-admin (D77). Selama itu semua fitur
+// bisa dipakai; lewat dari itu login tetap bisa, tetapi fitur selain profil, logout, dan ganti kata
+// sandi dikunci (PASSWORD_CHANGE_REQUIRED) sampai Pejuang memilih kata sandi sendiri. SDM dan super
+// admin tidak mendapat masa tenggang.
+const InitialPasswordTTL = 48 * time.Hour
 
 func InitialPassword(fullName string, now time.Time) string {
 	return "@" + firstName(fullName) + strconv.Itoa(now.In(pgconv.WIB).Year())

@@ -41,6 +41,8 @@ UPDATE sessions SET revoked_at = now(), revoke_reason = $2 WHERE id = $1 AND rev
 
 -- name: GetMe :one
 SELECT u.id AS user_id, u.employee_id, u.role, u.email, u.must_change_password, u.mfa_required,
+       u.initial_password_expires_at,
+       (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        e.full_name, e.nip, e.position, e.phone, e.photo_updated_at, (e.photo_key IS NOT NULL)::boolean AS has_photo,
        s.id AS subdivision_id, s.name AS subdivision_name,
        d.id AS division_id, d.name AS division_name
@@ -68,7 +70,9 @@ RETURNING id;
 -- name: GetSessionAuthState :one
 -- Status sesi + syarat yang harus dipenuhi sebelum memakai fitur lain.
 SELECT (s.revoked_at IS NULL AND s.absolute_expires_at > now() AND u.is_active)::boolean AS is_active,
-       u.must_change_password,
+       -- Fitur dikunci bila kata sandi awal lewat masa tenggang (D77) atau tanpa batas; SDM dan super admin
+       -- selalu langsung dikunci karena kata sandi awal mudah ditebak dan aksesnya luas.
+       (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        u.mfa_required,
        u.role,
        s.user_id, u.employee_id, s.client, s.device_id,

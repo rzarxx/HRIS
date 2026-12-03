@@ -273,6 +273,18 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   hanya tersimpan saat reset kata sandi, sehingga kata sandi awal Pejuang baru tidak kedaluwarsa.
 
 ### Perhatian saat memperbarui
+- **v0.17.0:** migrasi 000029 (kode OTP reset kata sandi di `password_reset_tokens` dan tujuan verifikasi wajah
+  `device_verify` serta `password_reset`) berjalan otomatis lewat `deploy.sh`. Tidak ada pengaturan server baru.
+- **v0.17.0:** kode OTP lupa kata sandi dikirim lewat SMTP yang diatur di panel super admin. Tanpa SMTP aktif, Pejuang
+  tetap bisa mengatur ulang kata sandi lewat verifikasi wajah dari HP yang sudah disetujui. Tautan web tetap butuh
+  `PUBLIC_WEB_URL`.
+- **v0.17.0:** HP baru dan reset kata sandi lewat wajah hanya bekerja di aplikasi 0.17.0 ke atas; aplikasi lama tetap
+  bisa dipakai seperti sebelumnya (HP baru menunggu SDM). Aplikasi Android 0.17.0 (versionCode 17000) dibuat otomatis
+  dari tag `v0.17.0`. Setelah AAB terbit di Play, isi versi terbaru 17000 di panel super admin.
+- **v0.17.0:** reset kata sandi (tautan, kode, atau wajah) kini hanya membuka kunci karena salah kata sandi. Akun yang
+  dikunci SDM tetap terkunci sampai dibuka SDM.
+- **v0.17.0:** kata sandi awal kini punya masa tenggang 2 hari tanpa keluar otomatis (D77). Pejuang yang terlambat
+  mengganti tetap bisa masuk, tetapi presensi dan fitur lain dikunci sampai kata sandi diganti.
 - **v0.16.0:** migrasi 000027 (eskalasi persetujuan: kolom `approvals.pending_since` dan langkah kadiv ditambahkan ke
   alur lama) dan 000028 (jenis notifikasi pengajuan) berjalan otomatis lewat `deploy.sh`. API kini menjalankan sendiri
   eskalasi persetujuan dan pulang otomatis 3 jam setelah akhir shift setiap 15 menit; tidak ada timer baru yang perlu

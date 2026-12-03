@@ -59,7 +59,7 @@ paths:
     post:
       tags: [Auth]
       summary: Login web admin
-      description: "Menyetel cookie sesi. `identifier` boleh NIPY, email, atau nomor WA (D53). Gagal 5 kali berturut-turut mengunci akun 15 menit. Kata sandi awal yang lewat 72 jam dijawab `AUTH_INITIAL_PASSWORD_EXPIRED`."
+      description: "Menyetel cookie sesi. `identifier` boleh NIPY, email, atau nomor WA (D53). Gagal 5 kali berturut-turut mengunci akun 15 menit. Kata sandi awal yang lewat masa tenggang 2 hari tetap bisa masuk, tetapi fitur dikunci sampai kata sandi diganti (D77)."
       security: []
       requestBody:
         required: true
@@ -3306,7 +3306,6 @@ components:
         - LEAVE_ACTIVE
         - READ_TOO_SOON
         - AUTH_ACCOUNT_LOCKED
-        - AUTH_INITIAL_PASSWORD_EXPIRED
         - APP_UPDATE_REQUIRED
         - RATE_LIMITED
         - API_ACCESS_DENIED
@@ -3416,7 +3415,7 @@ components:
     Me:
       type: object
       required:
-        [user_id, employee_id, role, full_name, nip, email, phone, position, subdivision, division, permissions, must_change_password, mfa_enabled, mfa_required, face_enrolled, has_photo, photo_updated_at, pending_email]
+        [user_id, employee_id, role, full_name, nip, email, phone, position, subdivision, division, permissions, must_change_password, password_change_required, password_change_due_at, mfa_enabled, mfa_required, face_enrolled, has_photo, photo_updated_at, pending_email]
       properties:
         user_id: { type: string, format: uuid }
         employee_id: { type: string, format: uuid }
@@ -3430,7 +3429,9 @@ components:
         permissions:
           type: array
           items: { $ref: "#/components/schemas/Permission" }
-        must_change_password: { type: boolean }
+        must_change_password: { type: boolean, description: "Masih memakai kata sandi awal (D53)" }
+        password_change_required: { type: boolean, description: "Kata sandi awal lewat masa tenggang 2 hari: semua fitur selain profil, logout, dan ganti kata sandi dikunci (D77)" }
+        password_change_due_at: { type: string, format: date-time, nullable: true, description: "Batas masa tenggang kata sandi awal; null bila kata sandi sudah pilihan sendiri" }
         mfa_enabled: { type: boolean }
         mfa_required: { type: boolean, description: "A2F wajib untuk akun ini (D60): super admin selalu, SDM sesuai pengaturan super admin." }
         device_status:
@@ -3645,7 +3646,7 @@ components:
           required: [initial_password, expires_at]
           properties:
             initial_password: { type: string, description: "Kata sandi awal @NamaDepan+tahun (D53). Hanya tampil sekali." }
-            expires_at: { type: string, format: date-time, description: "Batas berlaku kata sandi awal, 72 jam sejak dibuat" }
+            expires_at: { type: string, format: date-time, description: "Batas masa tenggang kata sandi awal, 2 hari sejak dibuat" }
     EmployeeImportIssue:
       type: object
       required: [sheet, row, column, message]
@@ -3701,7 +3702,7 @@ components:
       required: [initial_password, expires_at]
       properties:
         initial_password: { type: string, description: "Kata sandi awal @NamaDepan+tahun, wajib diganti saat login (D53). Hanya tampil sekali." }
-        expires_at: { type: string, format: date-time, description: "Batas berlaku kata sandi awal, 72 jam sejak dibuat. Lewat dari itu login dijawab AUTH_INITIAL_PASSWORD_EXPIRED." }
+        expires_at: { type: string, format: date-time, description: "Batas masa tenggang kata sandi awal, 2 hari sejak dibuat. Lewat dari itu login tetap bisa, tetapi fitur dikunci sampai kata sandi diganti (D77)." }
     Gender:
       type: string
       nullable: true

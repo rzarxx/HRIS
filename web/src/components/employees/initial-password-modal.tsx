@@ -50,7 +50,7 @@ export function InitialPasswordModal({
         {password}
       </div>
       <p className="mt-2 text-xs text-slate-500">
-        Berlaku sampai <strong className="text-slate-700">{dateTime(expiresAt)}</strong> (72 jam) dan tidak akan ditampilkan lagi. Bila terlupa atau kedaluwarsa,
+        Wajib diganti sebelum <strong className="text-slate-700">{dateTime(expiresAt)}</strong> (2 hari); lewat dari itu fitur dikunci sampai Pejuang mengganti kata sandi. Daftar ini tidak akan ditampilkan lagi. Bila terlupa,
         gunakan Reset kata sandi.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3">

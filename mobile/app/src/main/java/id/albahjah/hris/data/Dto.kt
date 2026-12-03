@@ -64,6 +64,10 @@ data class Me(
     @SerialName("division") val division: Ref,
     @SerialName("permissions") val permissions: List<String> = emptyList(),
     @SerialName("must_change_password") val mustChangePassword: Boolean = false,
+    /** Kata sandi awal lewat masa tenggang 2 hari: semua fitur dikunci sampai diganti (D77). */
+    @SerialName("password_change_required") val passwordChangeRequired: Boolean = false,
+    /** Batas masa tenggang kata sandi awal; null bila kata sandi sudah pilihan sendiri. */
+    @SerialName("password_change_due_at") val passwordChangeDueAt: String? = null,
     @SerialName("device_status") val deviceStatus: String? = null,
     @SerialName("face_enrolled") val faceEnrolled: Boolean = false,
     @SerialName("phone") val phone: String? = null,

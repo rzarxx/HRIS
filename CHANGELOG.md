@@ -169,6 +169,11 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   Endpoint `GET /v1/admin/employees/import-template` dan `POST /v1/admin/employees/import`, audit `employee.imported`.
 
 ### Diubah
+- **Kata sandi awal punya masa tenggang 2 hari (D77).** Selama 2 hari Pejuang bisa memakai semua fitur, dengan
+  pengingat di Beranda. Lewat dari itu aplikasi tidak mengeluarkan Pejuang dan login tetap bisa, tetapi presensi dan
+  fitur lain dikunci dan halaman ganti kata sandi langsung terbuka, jadi SDM tidak perlu mereset. Akun SDM dan super
+  admin tetap wajib mengganti kata sandi sejak login pertama. `GET /v1/me` menambah `password_change_required` dan
+  `password_change_due_at`; kode galat `AUTH_INITIAL_PASSWORD_EXPIRED` dihapus.
 - **Presensi lebih cepat dan lebih jelas (D76).**
   - Token Play Integrity memakai API Standard yang dipanaskan lebih awal, dan GPS dibaca bersamaan dengan verifikasi
     wajah, sehingga setelah foto diambil presensi tidak menunggu lama.

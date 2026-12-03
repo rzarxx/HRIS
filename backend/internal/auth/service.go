@@ -153,11 +153,8 @@ func (s *Service) checkPassword(ctx context.Context, identifier, password string
 		}
 		return user, errInvalidCredentials()
 	}
-	// Kata sandi awal yang tidak segera diganti tidak boleh dipakai siapa pun yang menebaknya (D53).
-	if user.MustChangePassword && user.InitialPasswordExpiresAt.Valid && !now.Before(user.InitialPasswordExpiresAt.Time) {
-		s.auditBestEffort(ctx, audit.Entry{UserID: audit.Actor(user.ID), Action: audit.AuthLoginFailed, Entity: "user", EntityID: user.ID, IP: ip, Detail: map[string]any{"reason": "initial_password_expired"}})
-		return user, httpx.NewError(http.StatusUnauthorized, "AUTH_INITIAL_PASSWORD_EXPIRED", "Masa berlaku kata sandi awal sudah habis. Silakan minta SDM untuk mengatur ulang kata sandi Anda.")
-	}
+	// Kata sandi awal yang lewat masa tenggang tetap bisa dipakai masuk, tetapi sesi itu hanya bisa
+	// mengganti kata sandi (D77), agar Pejuang tidak perlu meminta SDM mereset.
 	return user, nil
 }
 
@@ -341,7 +338,7 @@ func (s *Service) SessionState(ctx context.Context, sessionID uuid.UUID) (Sessio
 	}
 	return SessionState{
 		Active:             row.IsActive,
-		MustChangePassword: row.MustChangePassword,
+		MustChangePassword: row.PasswordChangeRequired,
 		MFASetupRequired:   s.mfaSetupRequired(string(row.Role), row.MfaEnabled, row.MfaRequired),
 		UserID:             row.UserID,
 		EmployeeID:         row.EmployeeID,
@@ -369,7 +366,11 @@ type Me struct {
 	Division           Ref      `json:"division"`
 	Permissions        []string `json:"permissions"`
 	MustChangePassword bool     `json:"must_change_password"`
-	MFAEnabled         bool     `json:"mfa_enabled"`
+	// PasswordChangeRequired: kata sandi awal lewat masa tenggang, fitur dikunci sampai diganti (D77).
+	PasswordChangeRequired bool `json:"password_change_required"`
+	// PasswordChangeDueAt: batas masa tenggang kata sandi awal; null bila kata sandi sudah pilihan sendiri.
+	PasswordChangeDueAt *string `json:"password_change_due_at"`
+	MFAEnabled          bool    `json:"mfa_enabled"`
 	// MFARequired menyatakan A2F wajib untuk akun ini (D60).
 	MFARequired bool `json:"mfa_required"`
 	// DeviceStatus hanya terisi untuk sesi aplikasi, agar aplikasi tahu layar yang harus ditampilkan (F5).
@@ -423,26 +424,36 @@ func (s *Service) Me(ctx context.Context, userID, deviceID uuid.UUID) (Me, error
 		return Me{}, err
 	}
 	return Me{
-		UserID:             row.UserID.String(),
-		EmployeeID:         row.EmployeeID.String(),
-		Role:               role,
-		FullName:           row.FullName,
-		Nip:                row.Nip,
-		Email:              pgconv.TextPtr(row.Email),
-		Position:           pgconv.TextPtr(row.Position),
-		Subdivision:        Ref{ID: row.SubdivisionID.String(), Name: row.SubdivisionName},
-		Division:           Ref{ID: row.DivisionID.String(), Name: row.DivisionName},
-		Permissions:        permission.Keys(role),
-		MustChangePassword: row.MustChangePassword,
-		MFAEnabled:         mfaEnabled,
-		MFARequired:        permission.RequiresMFA(role, row.MfaRequired),
-		DeviceStatus:       deviceStatus,
-		FaceEnrolled:       faceEnrolled,
-		Phone:              pgconv.TextPtr(row.Phone),
-		HasPhoto:           row.HasPhoto,
-		PhotoUpdatedAt:     pgconv.TimeString(row.PhotoUpdatedAt),
-		PendingEmail:       pendingEmail,
+		UserID:                 row.UserID.String(),
+		EmployeeID:             row.EmployeeID.String(),
+		Role:                   role,
+		FullName:               row.FullName,
+		Nip:                    row.Nip,
+		Email:                  pgconv.TextPtr(row.Email),
+		Position:               pgconv.TextPtr(row.Position),
+		Subdivision:            Ref{ID: row.SubdivisionID.String(), Name: row.SubdivisionName},
+		Division:               Ref{ID: row.DivisionID.String(), Name: row.DivisionName},
+		Permissions:            permission.Keys(role),
+		MustChangePassword:     row.MustChangePassword,
+		PasswordChangeRequired: row.PasswordChangeRequired,
+		PasswordChangeDueAt:    dueAt(row.MustChangePassword, row.InitialPasswordExpiresAt),
+		MFAEnabled:             mfaEnabled,
+		MFARequired:            permission.RequiresMFA(role, row.MfaRequired),
+		DeviceStatus:           deviceStatus,
+		FaceEnrolled:           faceEnrolled,
+		Phone:                  pgconv.TextPtr(row.Phone),
+		HasPhoto:               row.HasPhoto,
+		PhotoUpdatedAt:         pgconv.TimeString(row.PhotoUpdatedAt),
+		PendingEmail:           pendingEmail,
 	}, nil
+}
+
+// dueAt mengembalikan batas masa tenggang kata sandi awal, hanya selama belum diganti.
+func dueAt(mustChange bool, expires pgtype.Timestamptz) *string {
+	if !mustChange {
+		return nil
+	}
+	return pgconv.TimeString(expires)
 }
 
 // ScopeFilter menyatakan data yang boleh dilihat seseorang; dipakai query bertanda scope.

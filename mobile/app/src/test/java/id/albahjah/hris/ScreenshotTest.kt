@@ -269,6 +269,16 @@ class ScreenshotTest {
         )
     }
 
+    /** Masa tenggang kata sandi awal (D77): pengingat dengan batas waktu, fitur tetap terbuka. */
+    @Test
+    fun homePasswordGrace() = shot {
+        HomeContent(
+            me = me.copy(mustChangePassword = true, passwordChangeDueAt = "2026-11-11T00:42:00Z"), today = null, now = now.withHour(7),
+            refreshing = false, crash = null, todayShift = shift,
+            onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
+        )
+    }
+
     @Test
     fun homeClockedIn() = shot {
         HomeContent(

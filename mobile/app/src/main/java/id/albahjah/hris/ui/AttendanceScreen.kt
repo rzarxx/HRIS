@@ -40,6 +40,7 @@ import id.albahjah.hris.data.AttendanceRecord
 import id.albahjah.hris.data.Me
 import id.albahjah.hris.data.PURPOSE_CLOCK_IN
 import id.albahjah.hris.data.PURPOSE_CLOCK_OUT
+import id.albahjah.hris.data.PURPOSE_DEVICE_VERIFY
 import id.albahjah.hris.data.PURPOSE_FACE_ENROLL
 import id.albahjah.hris.data.durationText
 import java.time.Duration
@@ -63,13 +64,21 @@ fun monthWorkedMinutes(records: List<AttendanceRecord>, now: ZonedDateTime): Int
         .sumOf { workedMinutesOf(it, now) }
 }
 
+/**
+ * Fitur dikunci karena kata sandi awal lewat masa tenggang (D77). Dihitung juga dari jam HP agar halaman ganti
+ * kata sandi langsung tampil begitu batasnya lewat, tanpa menunggu muat ulang dari server.
+ */
+fun passwordLocked(me: Me, now: ZonedDateTime): Boolean = me.passwordChangeRequired ||
+    (me.mustChangePassword && me.passwordChangeDueAt?.let { runCatching { !now.toInstant().isBefore(Instant.parse(it)) }.getOrNull() } == true)
+
 /** Isi tombol utama Presensi sesuai keadaan Pejuang hari ini. */
 data class ClockAction(val label: String, val purpose: String?, val note: String?)
 
 fun clockAction(me: Me, today: AttendanceRecord?): ClockAction = when {
+    me.deviceStatus == "pending" && me.faceEnrolled -> ClockAction("Verifikasi wajah untuk HP ini", PURPOSE_DEVICE_VERIFY, "HP baru. Cocokkan wajah untuk langsung memakainya, tanpa menunggu SDM.")
     me.deviceStatus == "pending" -> ClockAction("Presensi masuk sekarang", null, "HP ini menunggu persetujuan SDM.")
     me.deviceStatus != "approved" -> ClockAction("Presensi masuk sekarang", null, "HP ini sudah tidak terdaftar. Silakan hubungi SDM.")
-    me.mustChangePassword -> ClockAction("Presensi masuk sekarang", null, "Ganti kata sandi dulu di menu Profil.")
+    me.passwordChangeRequired -> ClockAction("Presensi masuk sekarang", null, "Ganti kata sandi dulu untuk membuka presensi.")
     !me.faceEnrolled -> ClockAction("Daftarkan wajah sekarang", PURPOSE_FACE_ENROLL, "Sekali saja, di lokasi kantor, sebelum presensi pertama.")
     today?.status == "leave" && today?.clockInAt == null -> ClockAction("Hari ini cuti/izin", null, "Cuti atau izin Anda hari ini sudah disetujui.")
     today?.clockInAt == null -> ClockAction("Presensi masuk sekarang", PURPOSE_CLOCK_IN, null)

@@ -70,6 +70,7 @@ import id.albahjah.hris.data.Me
 import id.albahjah.hris.data.MyAnnouncement
 import id.albahjah.hris.data.PURPOSE_CLOCK_IN
 import id.albahjah.hris.data.PURPOSE_CLOCK_OUT
+import id.albahjah.hris.data.PURPOSE_DEVICE_VERIFY
 import id.albahjah.hris.data.PURPOSE_FACE_ENROLL
 import id.albahjah.hris.data.PayslipSummary
 import id.albahjah.hris.data.TodayShift
@@ -130,7 +131,7 @@ fun HomeContent(
 ) {
     // Pita hijau tua di bawah status bar, jadi ikon status bar dibuat terang.
     StatusBarIcons(dark = false)
-    val ready = me.deviceStatus == "approved" && !me.mustChangePassword
+    val ready = me.deviceStatus == "approved" && !passwordLocked(me, now)
     val unread = announcements.count { it.readAt == null }
 
     // Pembaruan untuk carousel, yang paling penting lebih dulu. Slip dan pengajuan tampil sampai dibuka;
@@ -213,10 +214,28 @@ fun HomeContent(
             }
             when (me.deviceStatus) {
                 "approved" -> {}
-                "pending" -> StatusBanner(Tone.Warning, HrisIcons.Smartphone, "HP menunggu persetujuan", "SDM perlu menyetujui HP ini sebelum Anda bisa presensi. Tarik layar ke bawah setelah disetujui.")
+                // HP baru bisa disetujui sendiri lewat wajah bila wajah sudah terdaftar (D78).
+                "pending" -> if (me.faceEnrolled) {
+                    StatusBanner(
+                        Tone.Warning,
+                        HrisIcons.Smartphone,
+                        "HP baru belum disetujui",
+                        "Verifikasi wajah Anda untuk langsung memakai HP ini, tanpa menunggu SDM. HP lama otomatis dilepas.",
+                    ) { BannerAction("Verifikasi wajah", enabled = true, onClick = { onCapture(PURPOSE_DEVICE_VERIFY) }) }
+                } else {
+                    StatusBanner(Tone.Warning, HrisIcons.Smartphone, "HP menunggu persetujuan", "SDM perlu menyetujui HP ini karena wajah Anda belum terdaftar. Tarik layar ke bawah setelah disetujui.")
+                }
                 else -> StatusBanner(Tone.Danger, HrisIcons.Smartphone, "HP tidak aktif", "HP ini sudah tidak terdaftar. Silakan hubungi SDM.")
             }
-            if (me.mustChangePassword) StatusBanner(Tone.Warning, Icons.Filled.Lock, "Ganti kata sandi dulu", "Buka menu Profil, lalu pilih Ganti kata sandi.")
+            // Masa tenggang kata sandi awal (D77): semua fitur masih bisa dipakai sampai batasnya.
+            if (me.mustChangePassword) {
+                StatusBanner(
+                    Tone.Warning,
+                    Icons.Filled.Lock,
+                    me.passwordChangeDueAt?.let { "Ganti kata sandi sebelum ${wibDateTime(it)}" } ?: "Ganti kata sandi dulu",
+                    "Anda masih memakai kata sandi awal dari SDM. Lewat dari batas itu, presensi dan fitur lain dikunci sampai kata sandi diganti.",
+                ) { BannerAction("Ganti sekarang", enabled = true, onClick = onChangePassword) }
+            }
             if (!me.faceEnrolled) {
                 StatusBanner(Tone.Info, HrisIcons.FaceScan, "Daftarkan wajah Anda", "Sekali saja, di lokasi kantor, sebelum presensi pertama.") {
                     BannerAction("Daftarkan sekarang", enabled = ready) { onCapture(PURPOSE_FACE_ENROLL) }

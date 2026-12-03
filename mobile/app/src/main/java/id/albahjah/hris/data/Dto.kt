@@ -64,6 +64,10 @@ data class Me(
     @SerialName("division") val division: Ref,
     @SerialName("permissions") val permissions: List<String> = emptyList(),
     @SerialName("must_change_password") val mustChangePassword: Boolean = false,
+    /** Kata sandi awal lewat masa tenggang 2 hari: semua fitur dikunci sampai diganti (D77). */
+    @SerialName("password_change_required") val passwordChangeRequired: Boolean = false,
+    /** Batas masa tenggang kata sandi awal; null bila kata sandi sudah pilihan sendiri. */
+    @SerialName("password_change_due_at") val passwordChangeDueAt: String? = null,
     @SerialName("device_status") val deviceStatus: String? = null,
     @SerialName("face_enrolled") val faceEnrolled: Boolean = false,
     @SerialName("phone") val phone: String? = null,
@@ -190,6 +194,61 @@ data class FaceEnrollInput(
     @SerialName("longitude") val longitude: Double,
     @SerialName("accuracy_m") val accuracyM: Double,
     @SerialName("signals") val signals: AttendanceSignals,
+)
+
+// schema: FaceCheckInput
+@Serializable
+data class FaceCheckInput(
+    @SerialName("challenge_id") val challengeId: String,
+    @SerialName("captured_at") val capturedAt: String,
+    @SerialName("integrity_token") val integrityToken: String? = null,
+    @SerialName("device_proof") val deviceProof: String? = null,
+    @SerialName("attestation_chain") val attestationChain: List<String>? = null,
+    @SerialName("selfie_sha256") val selfieSha256: String,
+    @SerialName("gesture_sha256") val gestureSha256: String,
+    @SerialName("liveness_passed") val livenessPassed: Boolean,
+    @SerialName("liveness_action") val livenessAction: String,
+    @SerialName("signals") val signals: AttendanceSignals,
+)
+
+// schema: PasswordFaceResetInput
+@Serializable
+data class PasswordFaceResetInput(
+    @SerialName("identifier") val identifier: String,
+    @SerialName("device_hash") val deviceHash: String,
+    @SerialName("password") val password: String,
+    @SerialName("challenge_id") val challengeId: String,
+    @SerialName("captured_at") val capturedAt: String,
+    @SerialName("integrity_token") val integrityToken: String? = null,
+    @SerialName("device_proof") val deviceProof: String? = null,
+    @SerialName("attestation_chain") val attestationChain: List<String>? = null,
+    @SerialName("selfie_sha256") val selfieSha256: String,
+    @SerialName("gesture_sha256") val gestureSha256: String,
+    @SerialName("liveness_passed") val livenessPassed: Boolean,
+    @SerialName("liveness_action") val livenessAction: String,
+    @SerialName("signals") val signals: AttendanceSignals,
+)
+
+// schema: DeviceVerified
+@Serializable
+data class DeviceVerified(
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("device_status") val deviceStatus: String,
+)
+
+/** Body `POST /v1/auth/password/face-challenge` (D78). */
+@Serializable
+data class PasswordFaceChallengeRequest(
+    @SerialName("identifier") val identifier: String,
+    @SerialName("device_hash") val deviceHash: String,
+)
+
+/** Body `POST /v1/auth/password/reset-code` (D78). */
+@Serializable
+data class PasswordResetCodeRequest(
+    @SerialName("identifier") val identifier: String,
+    @SerialName("code") val code: String,
+    @SerialName("password") val password: String,
 )
 
 // schema: FaceStatus

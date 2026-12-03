@@ -145,9 +145,10 @@ func limitByUser(limiter auth.Limiter) func(http.Handler) http.Handler {
 
 // clockPaths adalah route presensi dengan batas lebih ketat (MASTER.md §5.7).
 var clockPaths = map[string]bool{
-	"/v1/attendance/challenge": true,
-	"/v1/attendance/clock-in":  true,
-	"/v1/attendance/clock-out": true,
+	"/v1/attendance/challenge":   true,
+	"/v1/attendance/clock-in":    true,
+	"/v1/attendance/clock-out":   true,
+	"/v1/devices/me/verify-face": true,
 }
 
 // limitClock membatasi presensi per akun dan IP.

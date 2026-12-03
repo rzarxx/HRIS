@@ -55,7 +55,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import id.albahjah.hris.data.ResumeState
+import id.albahjah.hris.data.PURPOSE_DEVICE_VERIFY
 import id.albahjah.hris.ui.CaptureScreen
+import id.albahjah.hris.ui.FaceCheckDone
+import id.albahjah.hris.ui.FaceCheckScreen
 import id.albahjah.hris.ui.HrisTheme
 import id.albahjah.hris.ui.LoginScreen
 import id.albahjah.hris.ui.AppLogo
@@ -178,12 +181,27 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     composable("capture/{purpose}") { entry ->
-                        CaptureScreen(
-                            purpose = entry.arguments?.getString("purpose").orEmpty(),
-                            repository = app.repository,
-                            location = app.location,
-                            onClose = { if (entry.isActive()) nav.popBackStack() },
-                        )
+                        val purpose = entry.arguments?.getString("purpose").orEmpty()
+                        val close = { if (entry.isActive()) nav.popBackStack() }
+                        if (purpose == PURPOSE_DEVICE_VERIFY) {
+                            // HP baru disetujui sendiri lewat wajah (D78).
+                            FaceCheckScreen(
+                                title = "Verifikasi HP baru",
+                                loadChallenge = { app.repository.challenge(PURPOSE_DEVICE_VERIFY) },
+                                send = { challenge, selfie, gesture, risk ->
+                                    app.repository.verifyDevice(challenge, selfie, gesture, risk)
+                                    FaceCheckDone("HP disetujui", "HP ini sekarang terdaftar dan siap dipakai presensi. HP lama otomatis dilepas.", "Kembali ke beranda")
+                                },
+                                onClose = { close() },
+                            )
+                        } else {
+                            CaptureScreen(
+                                purpose = purpose,
+                                repository = app.repository,
+                                location = app.location,
+                                onClose = { close() },
+                            )
+                        }
                     }
                 }
                 // Di bawah versi minimum server menolak semua permintaan, jadi layar perbarui menutupi semuanya.

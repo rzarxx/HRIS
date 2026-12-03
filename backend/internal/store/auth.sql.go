@@ -13,6 +13,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearLoginLock = `-- name: ClearLoginLock :exec
+UPDATE users SET failed_login_count = 0, locked_until = NULL
+WHERE id = $1 AND (locked_until IS NULL OR locked_until < $2)
+`
+
+type ClearLoginLockParams struct {
+	ID            uuid.UUID
+	AdminLockFrom pgtype.Timestamptz
+}
+
+// Membuka kunci karena salah kata sandi (D78). Kunci dari SDM (locked_until sangat jauh) tidak ikut dibuka.
+func (q *Queries) ClearLoginLock(ctx context.Context, arg ClearLoginLockParams) error {
+	_, err := q.db.Exec(ctx, clearLoginLock, arg.ID, arg.AdminLockFrom)
+	return err
+}
+
 const consumeEmailChangeRequest = `-- name: ConsumeEmailChangeRequest :one
 UPDATE email_change_requests SET used_at = $1
 WHERE token_hash = $2 AND used_at IS NULL AND expires_at > $1
@@ -95,17 +111,24 @@ func (q *Queries) CreateEmailChangeRequest(ctx context.Context, arg CreateEmailC
 }
 
 const createPasswordResetToken = `-- name: CreatePasswordResetToken :exec
-INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)
+INSERT INTO password_reset_tokens (user_id, token_hash, code_hash, expires_at)
+VALUES ($1, $2, $3, $4)
 `
 
 type CreatePasswordResetTokenParams struct {
 	UserID    uuid.UUID
 	TokenHash string
+	CodeHash  pgtype.Text
 	ExpiresAt pgtype.Timestamptz
 }
 
 func (q *Queries) CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) error {
-	_, err := q.db.Exec(ctx, createPasswordResetToken, arg.UserID, arg.TokenHash, arg.ExpiresAt)
+	_, err := q.db.Exec(ctx, createPasswordResetToken,
+		arg.UserID,
+		arg.TokenHash,
+		arg.CodeHash,
+		arg.ExpiresAt,
+	)
 	return err
 }
 
@@ -257,6 +280,28 @@ func (q *Queries) EnableMfa(ctx context.Context, arg EnableMfaParams) error {
 	return err
 }
 
+const failPasswordResetCode = `-- name: FailPasswordResetCode :one
+UPDATE password_reset_tokens
+SET code_attempts = code_attempts + 1,
+    used_at = CASE WHEN code_attempts + 1 >= $1::int THEN $2 ELSE used_at END
+WHERE id = $3
+RETURNING code_attempts
+`
+
+type FailPasswordResetCodeParams struct {
+	MaxAttempts int32
+	Now         pgtype.Timestamptz
+	ID          uuid.UUID
+}
+
+// Kode salah menambah hitungan; setelah batas, kode dan tautannya hangus.
+func (q *Queries) FailPasswordResetCode(ctx context.Context, arg FailPasswordResetCodeParams) (int32, error) {
+	row := q.db.QueryRow(ctx, failPasswordResetCode, arg.MaxAttempts, arg.Now, arg.ID)
+	var code_attempts int32
+	err := row.Scan(&code_attempts)
+	return code_attempts, err
+}
+
 const getDeviceStatus = `-- name: GetDeviceStatus :one
 SELECT status FROM devices WHERE id = $1
 `
@@ -270,6 +315,8 @@ func (q *Queries) GetDeviceStatus(ctx context.Context, id uuid.UUID) (DeviceStat
 
 const getMe = `-- name: GetMe :one
 SELECT u.id AS user_id, u.employee_id, u.role, u.email, u.must_change_password, u.mfa_required,
+       u.initial_password_expires_at,
+       (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        e.full_name, e.nip, e.position, e.phone, e.photo_updated_at, (e.photo_key IS NOT NULL)::boolean AS has_photo,
        s.id AS subdivision_id, s.name AS subdivision_name,
        d.id AS division_id, d.name AS division_name
@@ -281,22 +328,24 @@ WHERE u.id = $1
 `
 
 type GetMeRow struct {
-	UserID             uuid.UUID
-	EmployeeID         uuid.UUID
-	Role               UserRole
-	Email              pgtype.Text
-	MustChangePassword bool
-	MfaRequired        bool
-	FullName           string
-	Nip                string
-	Position           pgtype.Text
-	Phone              pgtype.Text
-	PhotoUpdatedAt     pgtype.Timestamptz
-	HasPhoto           bool
-	SubdivisionID      uuid.UUID
-	SubdivisionName    string
-	DivisionID         uuid.UUID
-	DivisionName       string
+	UserID                   uuid.UUID
+	EmployeeID               uuid.UUID
+	Role                     UserRole
+	Email                    pgtype.Text
+	MustChangePassword       bool
+	MfaRequired              bool
+	InitialPasswordExpiresAt pgtype.Timestamptz
+	PasswordChangeRequired   bool
+	FullName                 string
+	Nip                      string
+	Position                 pgtype.Text
+	Phone                    pgtype.Text
+	PhotoUpdatedAt           pgtype.Timestamptz
+	HasPhoto                 bool
+	SubdivisionID            uuid.UUID
+	SubdivisionName          string
+	DivisionID               uuid.UUID
+	DivisionName             string
 }
 
 func (q *Queries) GetMe(ctx context.Context, id uuid.UUID) (GetMeRow, error) {
@@ -309,6 +358,8 @@ func (q *Queries) GetMe(ctx context.Context, id uuid.UUID) (GetMeRow, error) {
 		&i.Email,
 		&i.MustChangePassword,
 		&i.MfaRequired,
+		&i.InitialPasswordExpiresAt,
+		&i.PasswordChangeRequired,
 		&i.FullName,
 		&i.Nip,
 		&i.Position,
@@ -343,7 +394,9 @@ func (q *Queries) GetPendingEmailChange(ctx context.Context, arg GetPendingEmail
 
 const getSessionAuthState = `-- name: GetSessionAuthState :one
 SELECT (s.revoked_at IS NULL AND s.absolute_expires_at > now() AND u.is_active)::boolean AS is_active,
-       u.must_change_password,
+       -- Fitur dikunci bila kata sandi awal lewat masa tenggang (D77) atau tanpa batas; SDM dan super admin
+       -- selalu langsung dikunci karena kata sandi awal mudah ditebak dan aksesnya luas.
+       (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        u.mfa_required,
        u.role,
        s.user_id, u.employee_id, s.client, s.device_id,
@@ -357,16 +410,16 @@ WHERE s.id = $1
 `
 
 type GetSessionAuthStateRow struct {
-	IsActive           bool
-	MustChangePassword bool
-	MfaRequired        bool
-	Role               UserRole
-	UserID             uuid.UUID
-	EmployeeID         uuid.UUID
-	Client             string
-	DeviceID           uuid.NullUUID
-	DeviceActive       bool
-	MfaEnabled         bool
+	IsActive               bool
+	PasswordChangeRequired bool
+	MfaRequired            bool
+	Role                   UserRole
+	UserID                 uuid.UUID
+	EmployeeID             uuid.UUID
+	Client                 string
+	DeviceID               uuid.NullUUID
+	DeviceActive           bool
+	MfaEnabled             bool
 }
 
 // Status sesi + syarat yang harus dipenuhi sebelum memakai fitur lain.
@@ -375,7 +428,7 @@ func (q *Queries) GetSessionAuthState(ctx context.Context, id uuid.UUID) (GetSes
 	var i GetSessionAuthStateRow
 	err := row.Scan(
 		&i.IsActive,
-		&i.MustChangePassword,
+		&i.PasswordChangeRequired,
 		&i.MfaRequired,
 		&i.Role,
 		&i.UserID,
@@ -802,6 +855,32 @@ func (q *Queries) ListEmployeeAccounts(ctx context.Context, employeeIds []uuid.U
 	return items, nil
 }
 
+const lockPasswordResetCode = `-- name: LockPasswordResetCode :one
+SELECT id, code_hash, code_attempts FROM password_reset_tokens
+WHERE user_id = $1 AND used_at IS NULL AND expires_at > $2 AND code_hash IS NOT NULL
+ORDER BY created_at DESC LIMIT 1
+FOR UPDATE
+`
+
+type LockPasswordResetCodeParams struct {
+	UserID uuid.UUID
+	Now    pgtype.Timestamptz
+}
+
+type LockPasswordResetCodeRow struct {
+	ID           uuid.UUID
+	CodeHash     pgtype.Text
+	CodeAttempts int32
+}
+
+// Kode OTP reset terbaru yang masih berlaku (D78), dikunci selama dicocokkan.
+func (q *Queries) LockPasswordResetCode(ctx context.Context, arg LockPasswordResetCodeParams) (LockPasswordResetCodeRow, error) {
+	row := q.db.QueryRow(ctx, lockPasswordResetCode, arg.UserID, arg.Now)
+	var i LockPasswordResetCodeRow
+	err := row.Scan(&i.ID, &i.CodeHash, &i.CodeAttempts)
+	return i, err
+}
+
 const registerLoginFailure = `-- name: RegisterLoginFailure :one
 UPDATE users
 SET failed_login_count = failed_login_count + 1,
@@ -1071,5 +1150,19 @@ type UpsertPendingMfaParams struct {
 
 func (q *Queries) UpsertPendingMfa(ctx context.Context, arg UpsertPendingMfaParams) error {
 	_, err := q.db.Exec(ctx, upsertPendingMfa, arg.UserID, arg.SecretEnc)
+	return err
+}
+
+const usePasswordResetToken = `-- name: UsePasswordResetToken :exec
+UPDATE password_reset_tokens SET used_at = $1 WHERE id = $2
+`
+
+type UsePasswordResetTokenParams struct {
+	Now pgtype.Timestamptz
+	ID  uuid.UUID
+}
+
+func (q *Queries) UsePasswordResetToken(ctx context.Context, arg UsePasswordResetTokenParams) error {
+	_, err := q.db.Exec(ctx, usePasswordResetToken, arg.Now, arg.ID)
 	return err
 }

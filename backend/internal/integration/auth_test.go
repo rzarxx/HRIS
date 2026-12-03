@@ -260,17 +260,19 @@ func TestInitialPasswordFlow(t *testing.T) {
 		t.Error("kata sandi awal tersimpan apa adanya")
 	}
 
-	// Masuk dengan NIPY; fitur lain tertutup sampai kata sandi diganti.
+	// Masuk dengan NIPY; selama masa tenggang (D77) fitur tetap terbuka dengan batas waktu di /v1/me.
 	c := newClient(t, srv)
 	c.do(http.MethodPost, "/v1/auth/web/login", map[string]any{"identifier": created.Nip, "password": created.InitialPassword}).want(t, http.StatusOK)
 	me := data[struct {
-		Role               string `json:"role"`
-		MustChangePassword bool   `json:"must_change_password"`
+		Role                   string  `json:"role"`
+		MustChangePassword     bool    `json:"must_change_password"`
+		PasswordChangeRequired bool    `json:"password_change_required"`
+		PasswordChangeDueAt    *string `json:"password_change_due_at"`
 	}](t, c.do(http.MethodGet, "/v1/me", nil).want(t, http.StatusOK))
-	if me.Role != "pejuang" || !me.MustChangePassword {
+	if me.Role != "pejuang" || !me.MustChangePassword || me.PasswordChangeRequired || me.PasswordChangeDueAt == nil {
 		t.Errorf("me = %+v", me)
 	}
-	c.do(http.MethodGet, "/v1/announcements/active", nil).wantError(t, http.StatusForbidden, "PASSWORD_CHANGE_REQUIRED")
+	c.do(http.MethodGet, "/v1/announcements/active", nil).want(t, http.StatusOK)
 	if f := c.do(http.MethodPost, "/v1/auth/password/change", map[string]any{"current_password": created.InitialPassword, "new_password": "abc12"}).
 		want(t, http.StatusBadRequest).fields(); f["new_password"] == nil {
 		t.Errorf("sandi pendek: %v", f)
@@ -293,10 +295,11 @@ func TestInitialPasswordFlow(t *testing.T) {
 	if reset.InitialPassword != want {
 		t.Errorf("reset = %q, mau %q", reset.InitialPassword, want)
 	}
-	login(t, srv, created.Nip, reset.InitialPassword).do(http.MethodGet, "/v1/announcements/active", nil).wantError(t, http.StatusForbidden, "PASSWORD_CHANGE_REQUIRED")
+	login(t, srv, created.Nip, reset.InitialPassword).do(http.MethodGet, "/v1/announcements/active", nil).want(t, http.StatusOK)
 }
 
-// D53: kata sandi awal hanya berlaku 72 jam; lewat dari itu SDM harus mereset ulang.
+// D77: kata sandi awal punya masa tenggang 2 hari; lewat dari itu login tetap bisa, tetapi fitur dikunci
+// sampai kata sandi diganti, tanpa perlu SDM mereset.
 func TestInitialPasswordExpires(t *testing.T) {
 	srv := fresh(t, options{})
 	sdm := loginSDM(t, srv)
@@ -318,19 +321,20 @@ func TestInitialPasswordExpires(t *testing.T) {
 	}
 	exec(t, `UPDATE users SET initial_password_expires_at = now() - interval '1 minute' WHERE id = $1`, created.Account.UserID)
 
-	// Kata sandi salah tetap dijawab umum; kata sandi benar yang kedaluwarsa dijawab khusus.
+	// Kata sandi salah tetap dijawab umum.
 	newClient(t, srv).do(http.MethodPost, "/v1/auth/web/login", map[string]any{"identifier": created.Nip, "password": wrongPassword}).
 		wantError(t, http.StatusUnauthorized, "AUTH_INVALID_CREDENTIALS")
-	newClient(t, srv).do(http.MethodPost, "/v1/auth/web/login", map[string]any{"identifier": created.Nip, "password": created.InitialPassword}).
-		wantError(t, http.StatusUnauthorized, "AUTH_INITIAL_PASSWORD_EXPIRED")
-
-	// Reset menerbitkan kata sandi awal baru dengan batas baru.
-	reset := data[auth.InitialCredential](t, sdm.do(http.MethodPost, "/v1/admin/users/"+created.Account.UserID+"/reset-password", nil).want(t, http.StatusOK))
-	if reset.ExpiresAt == "" {
-		t.Fatal("reset tanpa expires_at")
+	// Kata sandi awal yang lewat masa tenggang tetap bisa masuk, tetapi hanya bisa mengganti kata sandi.
+	c := login(t, srv, created.Nip, created.InitialPassword)
+	me := data[struct {
+		PasswordChangeRequired bool `json:"password_change_required"`
+	}](t, c.do(http.MethodGet, "/v1/me", nil).want(t, http.StatusOK))
+	if !me.PasswordChangeRequired {
+		t.Error("password_change_required harus benar setelah masa tenggang")
 	}
-	c := login(t, srv, created.Nip, reset.InitialPassword)
-	changePassword(t, c, reset.InitialPassword, newPassword)
+	c.do(http.MethodGet, "/v1/announcements/active", nil).wantError(t, http.StatusForbidden, "PASSWORD_CHANGE_REQUIRED")
+	changePassword(t, c, created.InitialPassword, newPassword)
+	c.do(http.MethodGet, "/v1/announcements/active", nil).want(t, http.StatusOK)
 
 	// Kata sandi pilihan sendiri tidak ikut kedaluwarsa.
 	var stillSet bool

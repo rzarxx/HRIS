@@ -1175,7 +1175,7 @@ func (s *Service) ImportTemplate(ctx context.Context) ([]byte, error) {
 		"8. Shift baru: jam ditulis JJ:MM (contoh 07:30), toleransi telat 0 sampai 240 menit, hari kerja seperti 1-5 atau Senin-Jumat (kosong berarti Senin sampai Jumat).",
 		"9. NIPY yang sudah terdaftar akan memperbarui data Pejuang tersebut, dan kata sandinya tetap. Kolom yang dibiarkan kosong tidak mengubah data lama.",
 		"10. NIPY yang belum terdaftar, atau yang dikosongkan, akan dibuat sebagai Pejuang baru. NIPY kosong dibuat otomatis.",
-		"11. Pejuang baru langsung mendapat kata sandi awal @NamaDepan+tahun yang berlaku 72 jam. Daftarnya tampil setelah impor disimpan dan bisa diunduh.",
+		"11. Pejuang baru langsung mendapat kata sandi awal @NamaDepan+tahun yang wajib diganti dalam 2 hari. Daftarnya tampil setelah impor disimpan dan bisa diunduh.",
 		"12. No. WA boleh ditulis 08…, +62…, atau 62…. Tanggal ditulis 2026-01-31 atau 31/01/2026.",
 		"13. Ubar pokok diisi oleh SDM berupa angka rupiah, contoh 4500000. Bila kosong, Pejuang baru tercatat 0 dan bisa dilengkapi nanti.",
 		"14. Data anak 1 sampai 3 diisi bila ada. Anak berikutnya bisa dilengkapi lewat form Pejuang di web. Data anak hanya diubah oleh SDM.",

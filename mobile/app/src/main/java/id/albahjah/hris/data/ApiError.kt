@@ -16,7 +16,10 @@ class ApiError(
 
 /** Pesan untuk kode error yang perlu penjelasan lebih dari pesan server (MASTER.md §7.4). */
 private val friendly = mapOf(
-    "DEVICE_PENDING_APPROVAL" to "HP ini menunggu persetujuan SDM. Presensi bisa dilakukan setelah disetujui.",
+    "DEVICE_PENDING_APPROVAL" to "HP ini belum disetujui. Verifikasi wajah dari Beranda, atau tunggu persetujuan SDM.",
+    "AUTH_ACCOUNT_LOCKED" to "Akun terkunci sementara karena salah kata sandi. Tunggu 15 menit, atau atur ulang lewat Lupa kata sandi.",
+    "FACE_MISMATCH" to "Wajah belum cocok dengan data terdaftar. Ulangi dengan cahaya cukup dan wajah menghadap kamera.",
+    "VERIFY_BLOCKED" to "Verifikasi belum dapat dilakukan dari HP ini. Silakan hubungi SDM.",
     "DEVICE_REVOKED" to "HP ini sudah tidak terdaftar. Silakan hubungi SDM.",
     "DEVICE_NOT_REGISTERED" to "HP ini belum terdaftar. Keluar lalu masuk lagi.",
     "AUTH_TOKEN_INVALID" to "Sesi berakhir. Silakan masuk lagi.",

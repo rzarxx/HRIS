@@ -6,6 +6,7 @@ import id.albahjah.hris.ui.dateRangeLabel
 import id.albahjah.hris.data.AttendanceRecord
 import id.albahjah.hris.ui.Tone
 import id.albahjah.hris.ui.todayMessage
+import id.albahjah.hris.ui.passwordLocked
 import id.albahjah.hris.ui.workProgress
 import id.albahjah.hris.ui.payslipFileName
 import id.albahjah.hris.ui.payslipItemLabel
@@ -373,8 +374,12 @@ class UiLogicTest {
         assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_OUT, auto.purpose)
         assertTrue(auto.note!!.startsWith("Pulang otomatis tercatat 17"))
         assertEquals(id.albahjah.hris.data.PURPOSE_FACE_ENROLL, id.albahjah.hris.ui.clockAction(me.copy(faceEnrolled = false), null).purpose)
-        assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(deviceStatus = "pending"), null).purpose)
-        assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(mustChangePassword = true), null).purpose)
+        // HP baru: verifikasi wajah bila wajah sudah terdaftar, selain itu menunggu SDM (D78).
+        assertEquals(id.albahjah.hris.data.PURPOSE_DEVICE_VERIFY, id.albahjah.hris.ui.clockAction(me.copy(deviceStatus = "pending"), null).purpose)
+        assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(deviceStatus = "pending", faceEnrolled = false), null).purpose)
+        // Masa tenggang kata sandi awal (D77): presensi tetap bisa; dikunci setelah batasnya lewat.
+        assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_IN, id.albahjah.hris.ui.clockAction(me.copy(mustChangePassword = true), null).purpose)
+        assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(mustChangePassword = true, passwordChangeRequired = true), null).purpose)
         val onLeave = id.albahjah.hris.data.AttendanceRecord("l", "2026-11-09", "leave", workMode = "onsite")
         assertEquals(null, id.albahjah.hris.ui.clockAction(me, onLeave).purpose)
     }
@@ -726,6 +731,20 @@ class RequestHashTest {
             gestureSha256 = gesture,
         )
         assertEquals("08XZRVOoOvRmUBBFtp1UJmnEKytWCDZLxj1MmInTFXU", enrollmentHash)
+
+        // Verifikasi wajah mandiri tanpa lokasi (D78), sama dengan FaceCheckHash di server.
+        assertEquals(
+            "tz9_ksGff7AgRUlKQqlHNmKy-z0BhMg0webLVkkMS5w",
+            RequestHash.faceCheck("device_verify", nonce, "2026-12-03T01:02:03.500Z", selfie, gesture),
+        )
+        assertTrue(runCatching { RequestHash.faceCheck("clock_in", nonce, "2026-12-03T01:02:03Z", selfie, gesture) }.isFailure)
+    }
+
+    @Test
+    fun newPasswordChecks() {
+        assertEquals("Kata sandi baru minimal 6 karakter.", id.albahjah.hris.ui.newPasswordProblem("abc", "abc"))
+        assertEquals("Ulangi kata sandi belum sama.", id.albahjah.hris.ui.newPasswordProblem("Kebun-Kurma", "Kebun-Kurmo"))
+        assertEquals(null, id.albahjah.hris.ui.newPasswordProblem("Kebun-Kurma", "Kebun-Kurma"))
     }
 
     @Test
@@ -1013,5 +1032,28 @@ class AreaCheckTest {
     @Test
     fun noOfficesHidesChip() {
         assertEquals(null, id.albahjah.hris.location.areaStatus(id.albahjah.hris.data.TodayPlace("onsite", emptyList()), 0.0, 0.0))
+    }
+}
+
+class PasswordGraceTest {
+    private val wib = java.time.ZoneId.of("Asia/Jakarta")
+    private val me = id.albahjah.hris.data.Me(
+        employeeId = "e1", fullName = "Siti", nip = "1", subdivision = id.albahjah.hris.data.Ref("s", "S"),
+        division = id.albahjah.hris.data.Ref("d", "D"),
+    )
+    private val due = "2026-12-05T02:00:00Z"
+
+    @Test
+    fun openDuringGraceAndLockedAfter() {
+        val grace = me.copy(mustChangePassword = true, passwordChangeDueAt = due)
+        assertFalse(passwordLocked(grace, java.time.ZonedDateTime.of(2026, 12, 5, 8, 59, 0, 0, wib)))
+        assertTrue(passwordLocked(grace, java.time.ZonedDateTime.of(2026, 12, 5, 9, 0, 0, 0, wib)))
+    }
+
+    @Test
+    fun serverFlagAndOwnPassword() {
+        val now = java.time.ZonedDateTime.of(2026, 12, 1, 8, 0, 0, 0, wib)
+        assertTrue(passwordLocked(me.copy(mustChangePassword = true, passwordChangeRequired = true), now))
+        assertFalse(passwordLocked(me, now))
     }
 }

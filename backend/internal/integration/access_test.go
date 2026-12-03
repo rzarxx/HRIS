@@ -186,8 +186,9 @@ func TestManageAccounts(t *testing.T) {
 	session.do(http.MethodGet, "/v1/me", nil).wantError(t, http.StatusUnauthorized, "AUTH_TOKEN_INVALID")
 	newClient(t, srv).do(http.MethodPost, "/v1/auth/web/login", map[string]any{"email": target.email, "password": seedPassword}).
 		wantError(t, http.StatusUnauthorized, "AUTH_INVALID_CREDENTIALS")
+	// Pejuang mendapat masa tenggang 2 hari (D77): fitur masih terbuka sampai batasnya.
 	first := login(t, srv, target.email, reset.InitialPassword)
-	first.do(http.MethodGet, "/v1/announcements/active", nil).wantError(t, http.StatusForbidden, "PASSWORD_CHANGE_REQUIRED")
+	first.do(http.MethodGet, "/v1/announcements/active", nil).want(t, http.StatusOK)
 	changePassword(t, first, reset.InitialPassword, newPassword)
 	login(t, srv, target.email, newPassword).do(http.MethodGet, "/v1/announcements/active", nil).want(t, http.StatusOK)
 

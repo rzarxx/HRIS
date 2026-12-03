@@ -7,6 +7,19 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
 ## Belum dirilis
 
 ### Ditambahkan
+- **Urusan akun tanpa menghubungi SDM (D78).** Pejuang yang sudah mendaftarkan wajah kini bisa:
+  - **Memakai HP baru langsung**: ketuk **Verifikasi wajah** di Beranda HP baru. Bila wajah cocok, HP baru
+    disetujui dan HP lama otomatis dilepas, tanpa menunggu SDM.
+  - **Lupa kata sandi lewat kode email**: aplikasi mengirim kode 6 angka ke email terdaftar (tautan web tetap
+    ada). Kode berlaku 1 jam dan hangus setelah 5 kali salah.
+  - **Lupa kata sandi tanpa email**: verifikasi wajah dari HP yang biasa dipakai presensi untuk membuat kata
+    sandi baru.
+  - **Membuka akun yang terkunci** karena 5 kali salah kata sandi lewat kedua cara di atas. Kunci dari SDM tetap.
+  - **Daftar ulang wajah di luar kantor** bila wajah baru cocok dengan wajah lama.
+  - Semua tercatat di audit dan mengirim pemberitahuan keamanan ke email bila ada. HP yang dicabut SDM dan
+    pendaftaran wajah pertama di luar kantor tetap lewat SDM.
+  - Endpoint baru: `POST /v1/devices/me/verify-face`, `/v1/auth/password/reset-code`,
+    `/v1/auth/password/face-challenge`, dan `/v1/auth/password/face-reset`. Migrasi 000029.
 - **Pusat notifikasi pengajuan (D73).**
   - Kadiv dan SDM diberi tahu saat ada pengajuan yang menunggu keputusan mereka; pemohon diberi tahu saat
     pengajuannya disetujui, ditolak, atau dilanjutkan ke SDM.
@@ -169,6 +182,11 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   Endpoint `GET /v1/admin/employees/import-template` dan `POST /v1/admin/employees/import`, audit `employee.imported`.
 
 ### Diubah
+- **Kata sandi awal punya masa tenggang 2 hari (D77).** Selama 2 hari Pejuang bisa memakai semua fitur, dengan
+  pengingat di Beranda. Lewat dari itu aplikasi tidak mengeluarkan Pejuang dan login tetap bisa, tetapi presensi dan
+  fitur lain dikunci dan halaman ganti kata sandi langsung terbuka, jadi SDM tidak perlu mereset. Akun SDM dan super
+  admin tetap wajib mengganti kata sandi sejak login pertama. `GET /v1/me` menambah `password_change_required` dan
+  `password_change_due_at`; kode galat `AUTH_INITIAL_PASSWORD_EXPIRED` dihapus.
 - **Presensi lebih cepat dan lebih jelas (D76).**
   - Token Play Integrity memakai API Standard yang dipanaskan lebih awal, dan GPS dibaca bersamaan dengan verifikasi
     wajah, sehingga setelah foto diambil presensi tidak menunggu lama.
@@ -255,6 +273,18 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   hanya tersimpan saat reset kata sandi, sehingga kata sandi awal Pejuang baru tidak kedaluwarsa.
 
 ### Perhatian saat memperbarui
+- **v0.17.0:** migrasi 000029 (kode OTP reset kata sandi di `password_reset_tokens` dan tujuan verifikasi wajah
+  `device_verify` serta `password_reset`) berjalan otomatis lewat `deploy.sh`. Tidak ada pengaturan server baru.
+- **v0.17.0:** kode OTP lupa kata sandi dikirim lewat SMTP yang diatur di panel super admin. Tanpa SMTP aktif, Pejuang
+  tetap bisa mengatur ulang kata sandi lewat verifikasi wajah dari HP yang sudah disetujui. Tautan web tetap butuh
+  `PUBLIC_WEB_URL`.
+- **v0.17.0:** HP baru dan reset kata sandi lewat wajah hanya bekerja di aplikasi 0.17.0 ke atas; aplikasi lama tetap
+  bisa dipakai seperti sebelumnya (HP baru menunggu SDM). Aplikasi Android 0.17.0 (versionCode 17000) dibuat otomatis
+  dari tag `v0.17.0`. Setelah AAB terbit di Play, isi versi terbaru 17000 di panel super admin.
+- **v0.17.0:** reset kata sandi (tautan, kode, atau wajah) kini hanya membuka kunci karena salah kata sandi. Akun yang
+  dikunci SDM tetap terkunci sampai dibuka SDM.
+- **v0.17.0:** kata sandi awal kini punya masa tenggang 2 hari tanpa keluar otomatis (D77). Pejuang yang terlambat
+  mengganti tetap bisa masuk, tetapi presensi dan fitur lain dikunci sampai kata sandi diganti.
 - **v0.16.0:** migrasi 000027 (eskalasi persetujuan: kolom `approvals.pending_since` dan langkah kadiv ditambahkan ke
   alur lama) dan 000028 (jenis notifikasi pengajuan) berjalan otomatis lewat `deploy.sh`. API kini menjalankan sendiri
   eskalasi persetujuan dan pulang otomatis 3 jam setelah akhir shift setiap 15 menit; tidak ada timer baru yang perlu

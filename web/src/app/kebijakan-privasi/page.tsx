@@ -123,7 +123,7 @@ const bagian: Bagian[] = [
         <Daftar
           items={[
             "Kata sandi, yang hanya disimpan dalam bentuk hash satu arah (argon2id) sehingga tidak dapat dibaca siapa pun, termasuk kami.",
-            "Kata sandi awal yang dibuat sistem untuk akun baru. Kata sandi ini berlaku 72 jam dan wajib diganti saat pertama kali masuk.",
+            "Kata sandi awal yang dibuat sistem untuk akun baru. Kata sandi ini wajib diganti dalam 2 hari; lewat dari itu fitur dikunci sampai kata sandi diganti.",
             "Pengaturan verifikasi dua langkah (MFA) untuk akun pengelola di web admin.",
             "Data sesi masuk, alamat IP, waktu masuk dan keluar, serta catatan percobaan masuk yang tidak berhasil.",
           ]}

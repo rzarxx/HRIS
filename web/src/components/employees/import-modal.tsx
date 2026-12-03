@@ -137,7 +137,7 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
           {newRows.length > 0 && result.credentials_file && (
             <>
               <p className="text-sm text-slate-600">
-                Pejuang baru mendapat kata sandi awal yang berlaku 72 jam dan wajib diganti saat login pertama. Daftar ini hanya tampil sekali, jadi mohon
+                Pejuang baru mendapat kata sandi awal yang wajib diganti dalam 2 hari; lewat dari itu fitur dikunci sampai diganti. Daftar ini hanya tampil sekali, jadi mohon
                 diunduh sekarang lalu disampaikan kepada masing-masing Pejuang.
               </p>
               <Button variant="secondary" onClick={() => downloadBase64(result.credentials_file!, "kata-sandi-awal-pejuang.xlsx", XLSX_TYPE)}>

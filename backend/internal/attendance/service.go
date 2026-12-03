@@ -2,9 +2,8 @@ package attendance
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"net/netip"
@@ -79,6 +78,8 @@ type Service struct {
 	pool *pgxpool.Pool
 	q    *store.Queries
 	opt  Options
+	// accounts dipakai verifikasi wajah mandiri (D78); nil mematikan reset kata sandi lewat wajah.
+	accounts Accounts
 }
 
 func NewService(pool *pgxpool.Pool, opt Options) *Service {
@@ -342,34 +343,30 @@ type Challenge struct {
 	LivenessAction string `json:"liveness_action"`
 }
 
-// NewChallenge membuat tantangan sekali pakai yang terikat ke pengguna dan perangkat.
+// NewChallenge membuat tantangan sekali pakai yang terikat ke pengguna dan perangkat. Tujuan
+// device_verify hanya untuk HP yang masih menunggu persetujuan (D78).
 func (s *Service) NewChallenge(ctx context.Context, p auth.Principal, deviceHeader, purpose string) (Challenge, error) {
-	if purpose != PurposeClockIn && purpose != PurposeClockOut && purpose != PurposeFaceEnroll {
+	if purpose != PurposeClockIn && purpose != PurposeClockOut && purpose != PurposeFaceEnroll && purpose != PurposeDeviceVerify {
 		return Challenge{}, httpx.Validation(map[string]string{"purpose": "Mohon pilih tujuan yang tersedia."})
 	}
 	device, err := s.deviceOf(ctx, p, deviceHeader)
-	if err != nil {
+	if purpose == PurposeDeviceVerify {
+		switch {
+		case err == nil:
+			return Challenge{}, httpx.NewError(http.StatusConflict, "CONFLICT_DUPLICATE", "HP ini sudah disetujui.")
+		case device.Status != store.DeviceStatusPending:
+			return Challenge{}, err
+		}
+		if _, err := s.activeTemplate(ctx, p.EmployeeID); err != nil {
+			if errors.Is(err, errNoTemplate) {
+				return Challenge{}, httpx.NewError(http.StatusUnprocessableEntity, "FACE_NOT_ENROLLED", "Wajah belum terdaftar, jadi HP ini perlu disetujui SDM.")
+			}
+			return Challenge{}, err
+		}
+	} else if err != nil {
 		return Challenge{}, err
 	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return Challenge{}, err
-	}
-	action, err := randomLivenessAction()
-	if err != nil {
-		return Challenge{}, err
-	}
-	row, err := s.q.CreateAttendanceChallenge(ctx, store.CreateAttendanceChallengeParams{
-		EmployeeID: p.EmployeeID, DeviceID: device.ID, Nonce: hex.EncodeToString(raw), Purpose: purpose,
-		ExpiresAt: pgconv.Time(s.opt.Now().Add(s.opt.ChallengeTTL)), LivenessAction: pgtype.Text{String: action, Valid: true},
-	})
-	if err != nil {
-		return Challenge{}, err
-	}
-	return Challenge{
-		ChallengeID: row.ID.String(), Nonce: row.Nonce, ExpiresAt: row.ExpiresAt.Time.UTC().Format(time.RFC3339),
-		LivenessAction: row.LivenessAction.String,
-	}, nil
+	return s.newFaceChallenge(ctx, p.EmployeeID, device.ID, purpose)
 }
 
 // attempt mengumpulkan data satu upaya presensi untuk attendance_attempts.
@@ -923,7 +920,10 @@ func (s *Service) Mine(ctx context.Context, p auth.Principal, fromRaw, toRaw str
 }
 
 // Handler melayani /v1/attendance.
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc     *Service
+	limiter auth.Limiter
+}
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 

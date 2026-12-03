@@ -59,7 +59,7 @@ paths:
     post:
       tags: [Auth]
       summary: Login web admin
-      description: "Menyetel cookie sesi. `identifier` boleh NIPY, email, atau nomor WA (D53). Gagal 5 kali berturut-turut mengunci akun 15 menit. Kata sandi awal yang lewat 72 jam dijawab `AUTH_INITIAL_PASSWORD_EXPIRED`."
+      description: "Menyetel cookie sesi. `identifier` boleh NIPY, email, atau nomor WA (D53). Gagal 5 kali berturut-turut mengunci akun 15 menit. Kata sandi awal yang lewat masa tenggang 2 hari tetap bisa masuk, tetapi fitur dikunci sampai kata sandi diganti (D77)."
       security: []
       requestBody:
         required: true
@@ -223,12 +223,13 @@ paths:
   /v1/auth/password/forgot:
     post:
       tags: [Auth]
-      summary: Minta tautan atur ulang kata sandi lewat email
+      summary: Minta kode dan tautan atur ulang kata sandi lewat email
       security: []
       description: >-
-        Publik (D30). Selalu menjawab 202 dengan pesan yang sama, baik akun ada atau tidak, punya email atau tidak,
-        agar tidak membocorkan akun mana yang terdaftar. Tautan hanya dikirim ke email terdaftar akun aktif bila
-        SMTP sudah diatur super admin dan PUBLIC_WEB_URL terisi. Tautan sekali pakai, berlaku 1 jam, dan tautan
+        Publik (D30, D78). Selalu menjawab 202 dengan pesan yang sama, baik akun ada atau tidak, punya email atau tidak,
+        agar tidak membocorkan akun mana yang terdaftar. Email hanya dikirim ke email terdaftar akun aktif bila
+        SMTP sudah diatur super admin. Email berisi kode OTP 6 angka untuk aplikasi (`/v1/auth/password/reset-code`)
+        dan, bila PUBLIC_WEB_URL terisi, tautan untuk web. Keduanya sekali pakai, berlaku 1 jam, dan permintaan
         baru membatalkan yang lama. Dibatasi 3 permintaan per jam per akun dan IP, serta 10 per jam per IP.
         Dicatat `auth.password_reset_requested`; gagal kirim dicatat `email.delivery_failed`.
       requestBody:
@@ -276,6 +277,106 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
         "429": { $ref: "#/components/responses/Error" }
+  /v1/auth/password/reset-code:
+    post:
+      tags: [Auth]
+      summary: Pasang kata sandi baru dengan kode OTP dari email
+      security: []
+      description: >-
+        Publik (D78). Untuk aplikasi: kode 6 angka dari email `/v1/auth/password/forgot` beserta NIPY, email, atau
+        nomor WA akun. Kode salah dihitung; setelah 5 kali salah, kode dan tautannya hangus. Dibatasi 5 percobaan per
+        jam per akun dan IP, serta 10 per jam per IP. Berhasil berarti kata sandi baru terpasang, kunci karena salah
+        kata sandi dibuka (kunci dari SDM tetap), dan semua sesi dicabut. MFA tetap diminta saat login berikutnya.
+        Dicatat `auth.password_reset_completed` dengan metode `code`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, code, password]
+              properties:
+                identifier: { type: string, maxLength: 254, description: "NIPY, email, atau nomor WA" }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                password: { type: string, maxLength: 256 }
+      responses:
+        "204": { description: Kata sandi baru terpasang }
+        "400":
+          description: VALIDATION_FAILED, atau RESET_CODE_INVALID bila kode salah, kedaluwarsa, sudah dipakai, atau akun tidak dikenal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "429": { $ref: "#/components/responses/Error" }
+  /v1/auth/password/face-challenge:
+    post:
+      tags: [Auth]
+      summary: Minta tantangan atur ulang kata sandi lewat wajah
+      security: []
+      description: >-
+        Publik (D78), untuk Pejuang yang lupa kata sandi dan tidak punya email. Hanya dari HP yang sudah disetujui
+        untuk akun itu dan sudah mengikat kunci perangkat, dengan wajah yang sudah terdaftar. Selain itu dijawab
+        `FACE_RESET_UNAVAILABLE` yang sama untuk semua alasan. Tantangan berlaku 90 detik. Dibatasi 5 per jam per
+        akun dan IP, serta 10 per jam per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, device_hash]
+              properties:
+                identifier: { type: string, maxLength: 254, description: "NIPY, email, atau nomor WA" }
+                device_hash: { type: string, pattern: '^[a-f0-9]{64}$', description: "Hash instalasi yang sama dengan saat login" }
+      responses:
+        "201":
+          description: Tantangan dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/AttendanceChallenge" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /v1/auth/password/face-reset:
+    post:
+      tags: [Auth]
+      summary: Pasang kata sandi baru setelah verifikasi wajah
+      security: []
+      description: >-
+        Publik (D78). Kirim multipart: bagian `payload` (JSON `PasswordFaceResetInput`), berkas `selfie`
+        (wajah lurus), dan `gesture` (saat menoleh sesuai tantangan). Server memeriksa bukti kunci perangkat dan
+        integritas HP atas `request_hash` tujuan `password_reset`, liveness, lalu mencocokkan wajah dengan
+        template terdaftar. Hanya kemiripan di atas ambang lolos yang diterima, tanpa jalur review. Kata sandi
+        baru diperiksa sebelum tantangan dipakai. Lima kali gagal wajah dalam 1 jam menahan verifikasi sementara.
+        Berhasil berarti kata sandi baru terpasang, tautan dan kode email dibatalkan, kunci karena salah kata sandi
+        dibuka, semua sesi dicabut, dan pemberitahuan keamanan dikirim ke email bila ada. Dicatat
+        `auth.password_reset_completed` dengan metode `face`; penolakan tercatat `attendance.rejected`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [payload, selfie, gesture]
+              properties:
+                payload: { type: string, description: "JSON `PasswordFaceResetInput`" }
+                selfie: { type: string, format: binary, description: "Selfie JPEG maksimal 1 MB" }
+                gesture: { type: string, format: binary, description: "Foto JPEG saat kepala menoleh, maksimal 1 MB" }
+            encoding:
+              payload: { contentType: application/json }
+              selfie: { contentType: image/jpeg }
+              gesture: { contentType: image/jpeg }
+      responses:
+        "204": { description: Kata sandi baru terpasang }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/auth/email/confirm:
     post:
       tags: [Auth]
@@ -1099,7 +1200,7 @@ paths:
     post:
       tags: [Presensi]
       summary: Minta tantangan presensi sekali pakai
-      description: "Berlaku 90 detik dan terikat ke pengguna, perangkat, dan tujuan."
+      description: "Berlaku 90 detik dan terikat ke pengguna, perangkat, dan tujuan. Tujuan `device_verify` hanya untuk HP yang masih menunggu persetujuan dan akun yang sudah mendaftarkan wajah (D78); HP yang sudah disetujui dijawab `CONFLICT_DUPLICATE`."
       parameters:
         - { name: X-Device-Id, in: header, required: true, description: "ID perangkat dari hasil registrasi", schema: { type: string, format: uuid } }
       requestBody:
@@ -1251,7 +1352,7 @@ paths:
     post:
       tags: [Wajah]
       summary: Daftarkan wajah (F7)
-      description: "Permission `face:enroll`. Butuh perangkat approved, challenge `face_enroll`, persetujuan biometrik, liveness, dan lokasi di dalam geofence kantor atau izin jarak jauh satu kali dari SDM. Server menghitung wajah dari setiap selfie menggunakan SFace; selfie yang tidak saling mirip ditolak. Template lama dinonaktifkan. Verifikasi token Play diperlukan jika dikonfigurasi; tanpa verifier atau bypass development pendaftaran ditolak (D36)."
+      description: "Permission `face:enroll`. Butuh perangkat approved, challenge `face_enroll`, persetujuan biometrik, liveness, dan lokasi di dalam geofence kantor atau izin jarak jauh satu kali dari SDM. Daftar ulang di luar kantor tanpa izin SDM diterima bila template baru cocok di atas ambang lolos dengan template aktif (D78); pendaftaran pertama tetap di kantor, dan yang tidak cocok dijawab `GEOFENCE_OUT`. Server menghitung wajah dari setiap selfie menggunakan SFace; selfie yang tidak saling mirip ditolak. Template lama dinonaktifkan. Verifikasi token Play diperlukan jika dikonfigurasi; tanpa verifier atau bypass development pendaftaran ditolak (D36)."
       parameters:
         - { name: X-Device-Id, in: header, required: true, description: "ID perangkat dari hasil registrasi", schema: { type: string, format: uuid } }
       requestBody:
@@ -1417,6 +1518,52 @@ paths:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/Device" }
+  /v1/devices/me/verify-face:
+    post:
+      tags: [Perangkat]
+      summary: Setujui HP baru lewat verifikasi wajah
+      description: >-
+        Permission `device:register` (D78). Dari sesi aplikasi yang terikat HP berstatus `pending`. Kirim multipart:
+        bagian `payload` (JSON `FaceCheckInput`), berkas `selfie` dan `gesture`, dengan challenge `device_verify`.
+        Bila wajah cocok di atas ambang lolos, HP ini langsung disetujui dan HP lama dicabut beserta sesinya,
+        sama seperti persetujuan SDM, lalu pemberitahuan keamanan dikirim ke email bila ada. HP yang sudah disetujui
+        dijawab 200 tanpa perubahan; HP yang dicabut SDM tetap lewat SDM. Lima kali gagal wajah dalam 1 jam menahan
+        verifikasi sementara. Dicatat `device.approved` dengan metode `face`.
+      parameters:
+        - { name: X-Device-Id, in: header, required: true, description: "ID perangkat dari hasil login", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [payload, selfie, gesture]
+              properties:
+                payload: { type: string, description: "JSON `FaceCheckInput`" }
+                selfie: { type: string, format: binary, description: "Selfie JPEG maksimal 1 MB" }
+                gesture: { type: string, format: binary, description: "Foto JPEG saat kepala menoleh, maksimal 1 MB" }
+            encoding:
+              payload: { contentType: application/json }
+              selfie: { contentType: image/jpeg }
+              gesture: { contentType: image/jpeg }
+      responses:
+        "200":
+          description: HP disetujui
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/DeviceVerified" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/admin/devices:
     get:
       tags: [Perangkat]
@@ -3299,6 +3446,10 @@ components:
         - FILE_SCAN_UNAVAILABLE
         - SMTP_TEST_FAILED
         - RESET_TOKEN_INVALID
+        - RESET_CODE_INVALID
+        - FACE_RESET_UNAVAILABLE
+        - DEVICE_SELF_VERIFY_UNAVAILABLE
+        - VERIFY_BLOCKED
         - EMAIL_CHANGE_INVALID
         - ACCOUNT_CHANGE_NOT_ALLOWED
         - CHALLENGE_EXPIRED
@@ -3306,7 +3457,6 @@ components:
         - LEAVE_ACTIVE
         - READ_TOO_SOON
         - AUTH_ACCOUNT_LOCKED
-        - AUTH_INITIAL_PASSWORD_EXPIRED
         - APP_UPDATE_REQUIRED
         - RATE_LIMITED
         - API_ACCESS_DENIED
@@ -3416,7 +3566,7 @@ components:
     Me:
       type: object
       required:
-        [user_id, employee_id, role, full_name, nip, email, phone, position, subdivision, division, permissions, must_change_password, mfa_enabled, mfa_required, face_enrolled, has_photo, photo_updated_at, pending_email]
+        [user_id, employee_id, role, full_name, nip, email, phone, position, subdivision, division, permissions, must_change_password, password_change_required, password_change_due_at, mfa_enabled, mfa_required, face_enrolled, has_photo, photo_updated_at, pending_email]
       properties:
         user_id: { type: string, format: uuid }
         employee_id: { type: string, format: uuid }
@@ -3430,7 +3580,9 @@ components:
         permissions:
           type: array
           items: { $ref: "#/components/schemas/Permission" }
-        must_change_password: { type: boolean }
+        must_change_password: { type: boolean, description: "Masih memakai kata sandi awal (D53)" }
+        password_change_required: { type: boolean, description: "Kata sandi awal lewat masa tenggang 2 hari: semua fitur selain profil, logout, dan ganti kata sandi dikunci (D77)" }
+        password_change_due_at: { type: string, format: date-time, nullable: true, description: "Batas masa tenggang kata sandi awal; null bila kata sandi sudah pilihan sendiri" }
         mfa_enabled: { type: boolean }
         mfa_required: { type: boolean, description: "A2F wajib untuk akun ini (D60): super admin selalu, SDM sesuai pengaturan super admin." }
         device_status:
@@ -3645,7 +3797,7 @@ components:
           required: [initial_password, expires_at]
           properties:
             initial_password: { type: string, description: "Kata sandi awal @NamaDepan+tahun (D53). Hanya tampil sekali." }
-            expires_at: { type: string, format: date-time, description: "Batas berlaku kata sandi awal, 72 jam sejak dibuat" }
+            expires_at: { type: string, format: date-time, description: "Batas masa tenggang kata sandi awal, 2 hari sejak dibuat" }
     EmployeeImportIssue:
       type: object
       required: [sheet, row, column, message]
@@ -3701,7 +3853,7 @@ components:
       required: [initial_password, expires_at]
       properties:
         initial_password: { type: string, description: "Kata sandi awal @NamaDepan+tahun, wajib diganti saat login (D53). Hanya tampil sekali." }
-        expires_at: { type: string, format: date-time, description: "Batas berlaku kata sandi awal, 72 jam sejak dibuat. Lewat dari itu login dijawab AUTH_INITIAL_PASSWORD_EXPIRED." }
+        expires_at: { type: string, format: date-time, description: "Batas masa tenggang kata sandi awal, 2 hari sejak dibuat. Lewat dari itu login tetap bisa, tetapi fitur dikunci sampai kata sandi diganti (D77)." }
     Gender:
       type: string
       nullable: true
@@ -4022,7 +4174,7 @@ components:
       type: object
       required: [purpose]
       properties:
-        purpose: { type: string, enum: [clock_in, clock_out, face_enroll] }
+        purpose: { type: string, enum: [clock_in, clock_out, face_enroll, device_verify] }
     AttendanceChallenge:
       type: object
       required: [challenge_id, nonce, expires_at, liveness_action]
@@ -4053,6 +4205,53 @@ components:
         liveness_passed: { type: boolean }
         liveness_action: { type: string, description: "Gerakan yang dilakukan, harus sama dengan liveness_action challenge" }
         gesture_sha256: { type: string, pattern: '^[0-9a-f]{64}$', description: "SHA-256 berkas foto gerakan; wajib bila selfie dikirim (D50)" }
+    FaceCheckInput:
+      type: object
+      required: [challenge_id, captured_at, selfie_sha256, gesture_sha256, liveness_passed, liveness_action]
+      description: "Verifikasi wajah mandiri (D78). `request_hash` = base64url SHA-256 dari `tujuan|nonce|captured_at|selfie_sha256|gesture_sha256`, dengan tujuan `device_verify` atau `password_reset` dan captured_at UTC RFC3339Nano."
+      properties:
+        challenge_id: { type: string, format: uuid }
+        captured_at: { type: string, format: date-time }
+        integrity_token: { type: string, maxLength: 32768, description: "Token Play Integrity atas request_hash; wajib ketika perangkat memakai jalur Play." }
+        device_proof: { type: string, maxLength: 512, description: "Tanda tangan ECDSA P-256 (base64 ASN.1 DER) atas `HRIS-DEVICE-PROOF-V1\\n<request_hash>`." }
+        attestation_chain:
+          type: array
+          maxItems: 8
+          description: "Opsional: rantai sertifikat Android Key Attestation (base64 DER) untuk tantangan request_hash."
+          items: { type: string, maxLength: 8192 }
+        selfie_sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        gesture_sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        liveness_passed: { type: boolean }
+        liveness_action: { type: string, description: "Harus sama dengan liveness_action challenge" }
+        signals: { $ref: "#/components/schemas/AttendanceSignals" }
+    PasswordFaceResetInput:
+      type: object
+      required: [identifier, device_hash, password, challenge_id, captured_at, selfie_sha256, gesture_sha256, liveness_passed, liveness_action]
+      description: "Seperti `FaceCheckInput` dengan tujuan `password_reset`, ditambah akun, HP, dan kata sandi baru (D78)."
+      properties:
+        identifier: { type: string, maxLength: 254, description: "NIPY, email, atau nomor WA" }
+        device_hash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        password: { type: string, maxLength: 256 }
+        challenge_id: { type: string, format: uuid }
+        captured_at: { type: string, format: date-time }
+        integrity_token: { type: string, maxLength: 32768, description: "Token Play Integrity atas request_hash; wajib ketika perangkat memakai jalur Play." }
+        device_proof: { type: string, maxLength: 512, description: "Tanda tangan ECDSA P-256 (base64 ASN.1 DER) atas `HRIS-DEVICE-PROOF-V1\\n<request_hash>`." }
+        attestation_chain:
+          type: array
+          maxItems: 8
+          description: "Opsional: rantai sertifikat Android Key Attestation (base64 DER) untuk tantangan request_hash."
+          items: { type: string, maxLength: 8192 }
+        selfie_sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        gesture_sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        liveness_passed: { type: boolean }
+        liveness_action: { type: string, description: "Harus sama dengan liveness_action challenge" }
+        signals: { $ref: "#/components/schemas/AttendanceSignals" }
+    DeviceVerified:
+      type: object
+      required: [device_id, device_status]
+      properties:
+        device_id: { type: string, format: uuid }
+        device_status: { type: string, enum: [pending, approved, revoked] }
     FaceEnrollInput:
       type: object
       required: [challenge_id, sample_sha256, gesture_sha256, liveness_passed, liveness_action, consent_version, latitude, longitude, accuracy_m]

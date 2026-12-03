@@ -41,6 +41,8 @@ UPDATE sessions SET revoked_at = now(), revoke_reason = $2 WHERE id = $1 AND rev
 
 -- name: GetMe :one
 SELECT u.id AS user_id, u.employee_id, u.role, u.email, u.must_change_password, u.mfa_required,
+       u.initial_password_expires_at,
+       (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        e.full_name, e.nip, e.position, e.phone, e.photo_updated_at, (e.photo_key IS NOT NULL)::boolean AS has_photo,
        s.id AS subdivision_id, s.name AS subdivision_name,
        d.id AS division_id, d.name AS division_name
@@ -68,7 +70,9 @@ RETURNING id;
 -- name: GetSessionAuthState :one
 -- Status sesi + syarat yang harus dipenuhi sebelum memakai fitur lain.
 SELECT (s.revoked_at IS NULL AND s.absolute_expires_at > now() AND u.is_active)::boolean AS is_active,
-       u.must_change_password,
+       -- Fitur dikunci bila kata sandi awal lewat masa tenggang (D77) atau tanpa batas; SDM dan super admin
+       -- selalu langsung dikunci karena kata sandi awal mudah ditebak dan aksesnya luas.
+       (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        u.mfa_required,
        u.role,
        s.user_id, u.employee_id, s.client, s.device_id,
@@ -174,13 +178,37 @@ SELECT EXISTS (SELECT 1 FROM users WHERE role = 'sdm');
 UPDATE password_reset_tokens SET used_at = @now WHERE user_id = @user_id AND used_at IS NULL;
 
 -- name: CreatePasswordResetToken :exec
-INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (@user_id, @token_hash, @expires_at);
+INSERT INTO password_reset_tokens (user_id, token_hash, code_hash, expires_at)
+VALUES (@user_id, @token_hash, sqlc.narg(code_hash), @expires_at);
 
 -- Pemakaian atomik: hanya satu permintaan yang bisa memakai satu tautan.
 -- name: ConsumePasswordResetToken :one
 UPDATE password_reset_tokens SET used_at = @now
 WHERE token_hash = @token_hash AND used_at IS NULL AND expires_at > @now
 RETURNING user_id;
+
+-- Kode OTP reset terbaru yang masih berlaku (D78), dikunci selama dicocokkan.
+-- name: LockPasswordResetCode :one
+SELECT id, code_hash, code_attempts FROM password_reset_tokens
+WHERE user_id = @user_id AND used_at IS NULL AND expires_at > @now AND code_hash IS NOT NULL
+ORDER BY created_at DESC LIMIT 1
+FOR UPDATE;
+
+-- Kode salah menambah hitungan; setelah batas, kode dan tautannya hangus.
+-- name: FailPasswordResetCode :one
+UPDATE password_reset_tokens
+SET code_attempts = code_attempts + 1,
+    used_at = CASE WHEN code_attempts + 1 >= @max_attempts::int THEN @now ELSE used_at END
+WHERE id = @id
+RETURNING code_attempts;
+
+-- name: UsePasswordResetToken :exec
+UPDATE password_reset_tokens SET used_at = @now WHERE id = @id;
+
+-- Membuka kunci karena salah kata sandi (D78). Kunci dari SDM (locked_until sangat jauh) tidak ikut dibuka.
+-- name: ClearLoginLock :exec
+UPDATE users SET failed_login_count = 0, locked_until = NULL
+WHERE id = @id AND (locked_until IS NULL OR locked_until < @admin_lock_from);
 
 -- Ganti email lewat konfirmasi (D59). Permintaan baru membatalkan permintaan lama.
 -- name: InvalidateEmailChangeRequests :exec

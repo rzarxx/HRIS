@@ -29,8 +29,8 @@ import (
 // tanpa menunggu SDM, dengan wajah yang cocok dengan template terdaftar. Ambangnya lebih ketat daripada
 // presensi: hanya kemiripan di atas face.threshold_pass yang diterima, tanpa jalur review.
 const (
-	PurposeDeviceVerify  = "device_verify"
-	PurposePasswordReset = "password_reset"
+	PurposeDeviceVerify = "device_verify"
+	PurposeRecovery     = "password_reset"
 
 	// Gagal wajah berturut-turut per tujuan sebelum verifikasi mandiri ditahan sementara.
 	selfServiceFailureLimit  = 5
@@ -284,7 +284,7 @@ func (s *Service) PasswordFaceChallenge(ctx context.Context, identifier, deviceH
 		}
 		return Challenge{}, err
 	}
-	return s.newFaceChallenge(ctx, account.EmployeeID, d.ID, PurposePasswordReset)
+	return s.newFaceChallenge(ctx, account.EmployeeID, d.ID, PurposeRecovery)
 }
 
 // PasswordFaceResetInput menambahkan akun, HP, dan kata sandi baru ke verifikasi wajah.
@@ -306,7 +306,7 @@ func (s *Service) PasswordFaceReset(ctx context.Context, ip *netip.Addr, in Pass
 	if err := s.accounts.CheckResetPassword(ctx, account.UserID, in.Password); err != nil {
 		return err
 	}
-	a := attempt{p: auth.Principal{UserID: account.UserID, EmployeeID: account.EmployeeID}, ip: ip, purpose: PurposePasswordReset}
+	a := attempt{p: auth.Principal{UserID: account.UserID, EmployeeID: account.EmployeeID}, ip: ip, purpose: PurposeRecovery}
 	if _, err := s.faceCheck(ctx, &a, d, in.FaceCheckInput); err != nil {
 		return err
 	}

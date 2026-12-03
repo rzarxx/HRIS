@@ -375,7 +375,9 @@ class UiLogicTest {
         assertTrue(auto.note!!.startsWith("Pulang otomatis tercatat 17"))
         assertEquals(id.albahjah.hris.data.PURPOSE_FACE_ENROLL, id.albahjah.hris.ui.clockAction(me.copy(faceEnrolled = false), null).purpose)
         assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(deviceStatus = "pending"), null).purpose)
-        assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(mustChangePassword = true), null).purpose)
+        // Masa tenggang kata sandi awal (D77): presensi tetap bisa; dikunci setelah batasnya lewat.
+        assertEquals(id.albahjah.hris.data.PURPOSE_CLOCK_IN, id.albahjah.hris.ui.clockAction(me.copy(mustChangePassword = true), null).purpose)
+        assertEquals(null, id.albahjah.hris.ui.clockAction(me.copy(mustChangePassword = true, passwordChangeRequired = true), null).purpose)
         val onLeave = id.albahjah.hris.data.AttendanceRecord("l", "2026-11-09", "leave", workMode = "onsite")
         assertEquals(null, id.albahjah.hris.ui.clockAction(me, onLeave).purpose)
     }

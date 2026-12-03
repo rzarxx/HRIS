@@ -7,6 +7,10 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
 ## Belum dirilis
 
 ### Ditambahkan
+- **Pengumuman bisa ditampilkan lagi setelah diubah (D79).** Saat mengedit pengumuman yang sudah dibuka Pejuang,
+  form web menampilkan pilihan **Tampilkan lagi ke semua Pejuang**. Bila aktif, status baca semua Pejuang direset
+  sehingga pengumuman dan pop-up muncul lagi sebagai belum dibaca. Pilihan menyala otomatis bila judul, isi, atau
+  tipe berubah atau pengumuman diaktifkan ulang. API: field `reset_reads` pada `PATCH /v1/admin/announcements/{id}`.
 - **Urusan akun tanpa menghubungi SDM (D78).** Pejuang yang sudah mendaftarkan wajah kini bisa:
   - **Memakai HP baru langsung**: ketuk **Verifikasi wajah** di Beranda HP baru. Bila wajah cocok, HP baru
     disetujui dan HP lama otomatis dilepas, tanpa menunggu SDM.

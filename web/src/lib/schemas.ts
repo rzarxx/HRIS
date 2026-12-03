@@ -97,6 +97,7 @@ export const announcementSchema = z
       .int("Jeda baca berupa bilangan bulat.")
       .min(0, "Jeda baca 0 sampai 120 detik.")
       .max(120, "Jeda baca 0 sampai 120 detik."),
+    reset_reads: z.boolean().optional(),
   })
   .refine((v) => !v.ends_at || v.ends_at > v.starts_at, { path: ["ends_at"], message: "Berakhir harus setelah mulai tayang." });
 

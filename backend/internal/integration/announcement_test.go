@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -137,6 +138,28 @@ func TestAnnouncementDeliveryAndReadTimer(t *testing.T) {
 		t.Errorf("rekap Operasional = %+v", opsDetail)
 	}
 	ops.do(http.MethodGet, "/v1/admin/announcements/"+all.ID+"/reads", nil).wantError(t, http.StatusForbidden, "FORBIDDEN_ROLE")
+
+	// Edit biasa tidak mengubah status baca; reset_reads membuatnya tampil lagi sebagai belum dibaca (D79).
+	sdm.do(http.MethodPatch, "/v1/admin/announcements/"+all.ID, map[string]any{"body": "Isi revisi"}).want(t, http.StatusOK)
+	if a := activeIDs(t, ops)[all.ID]; a.ReadAt == nil {
+		t.Fatalf("edit tanpa reset = %+v", a)
+	}
+	sdm.do(http.MethodPatch, "/v1/admin/announcements/"+all.ID, map[string]any{"body": "Isi revisi 2", "reset_reads": true}).want(t, http.StatusOK)
+	if a := activeIDs(t, ops)[all.ID]; a.OpenedAt != nil || a.ReadAt != nil || a.ReadWaitSeconds != 15 {
+		t.Fatalf("setelah reset = %+v", a)
+	}
+	if d := data[adminAnnouncement](t, sdm.do(http.MethodGet, "/v1/admin/announcements/"+all.ID, nil).want(t, http.StatusOK)); d.OpenedCount != 0 || d.ReadCount != 0 {
+		t.Errorf("rekap setelah reset = %+v", d)
+	}
+	var resetAudit int
+	if err := ownerPool.QueryRow(context.Background(),
+		`SELECT (detail->>'reads_reset')::int FROM audit_logs WHERE action = 'announcement.updated' AND entity_id = $1 AND detail ? 'reads_reset'`,
+		all.ID).Scan(&resetAudit); err != nil || resetAudit != 2 {
+		t.Errorf("audit reads_reset = %d (%v), ingin 2", resetAudit, err)
+	}
+	// Setelah reset, timer baca dimulai lagi dari awal.
+	ops.do(http.MethodPost, "/v1/announcements/"+all.ID+"/open", nil).want(t, http.StatusOK)
+	ops.do(http.MethodPost, "/v1/announcements/"+all.ID+"/read", nil).wantError(t, http.StatusUnprocessableEntity, "READ_TOO_SOON")
 
 	// Pengumuman yang dihapus ikut menghapus catatan bacanya.
 	sdm.do(http.MethodDelete, "/v1/admin/announcements/"+all.ID, nil).want(t, http.StatusNoContent)

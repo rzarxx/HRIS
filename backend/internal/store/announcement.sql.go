@@ -578,6 +578,20 @@ func (q *Queries) OpenAnnouncement(ctx context.Context, arg OpenAnnouncementPara
 	return err
 }
 
+const resetAnnouncementReads = `-- name: ResetAnnouncementReads :execrows
+
+DELETE FROM announcement_reads WHERE announcement_id = $1
+`
+
+// Pengumuman diubah atau diaktifkan ulang: semua Pejuang kembali belum membaca (D79).
+func (q *Queries) ResetAnnouncementReads(ctx context.Context, announcementID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, resetAnnouncementReads, announcementID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateAnnouncement = `-- name: UpdateAnnouncement :execrows
 UPDATE announcements
 SET title = $2, body = $3, type = $4, division_id = $5, starts_at = $6, ends_at = $7, is_active = $8, min_read_seconds = $9

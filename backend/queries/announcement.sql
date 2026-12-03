@@ -84,6 +84,11 @@ INSERT INTO announcement_reads (announcement_id, employee_id, opened_at)
 VALUES (@announcement_id, @employee_id, @now)
 ON CONFLICT (announcement_id, employee_id) DO NOTHING;
 
+-- Pengumuman diubah atau diaktifkan ulang: semua Pejuang kembali belum membaca (D79).
+
+-- name: ResetAnnouncementReads :execrows
+DELETE FROM announcement_reads WHERE announcement_id = @announcement_id;
+
 -- name: MarkAnnouncementRead :exec
 UPDATE announcement_reads
 SET read_at = @now

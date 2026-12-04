@@ -85,7 +85,7 @@ func TestAnnouncementDeliveryAndReadTimer(t *testing.T) {
 	}
 
 	got := activeIDs(t, ops)
-	if len(got) != 2|| got[all.ID].ID == "" || got[opsOnly.ID].ID == "" {
+	if len(got) != 2 || got[all.ID].ID == "" || got[opsOnly.ID].ID == "" {
 		t.Fatalf("pengumuman Operasional = %+v", got)
 	}
 	if a := got[all.ID]; a.OpenedAt != nil || a.ReadWaitSeconds != 15 {

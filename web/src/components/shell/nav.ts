@@ -1,5 +1,6 @@
 import {
   CalendarCheck,
+  ClipboardCheck,
   Database,
   FileText,
   LayoutDashboard,
@@ -75,6 +76,7 @@ export const NAV: NavItem[] = [
       { label: "Jenis & Alur", href: "/pengajuan/pengaturan", permission: "approval_flow:manage" },
     ],
   },
+  { label: "E-monev", href: "/emonev", icon: ClipboardCheck, permission: "emonev:manage" },
   { label: "Surat Peringatan", href: "/surat-peringatan", icon: TriangleAlert, permission: "warning:manage" },
   { label: "Pengumuman", href: "/pengumuman", icon: Megaphone, permission: "announcement:manage" },
   { label: "Pengaturan", href: "/pengaturan", icon: Settings },

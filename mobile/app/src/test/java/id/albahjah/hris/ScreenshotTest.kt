@@ -778,6 +778,63 @@ class ScreenshotTest {
     @Test
     fun payslipListEmpty() = shot { PayslipListContent(emptyList(), error = null, onOpen = {}, onRetry = {}) }
 
+    private val emonevPeriod = id.albahjah.hris.data.EmonevPeriod(
+        id = "p1", title = "E-monev Semester 1 2027", description = "Nilai rekan sesuai keseharian di tempat kerja.",
+        startsOn = "2027-01-05", endsOn = "2027-01-12", status = "open",
+        criteria = listOf(
+            id.albahjah.hris.data.EmonevCriterion("c1", "Disiplin", "Tepat waktu dan mematuhi aturan kerja."),
+            id.albahjah.hris.data.EmonevCriterion("c2", "Kerja sama", "Membantu rekan dan mudah diajak bekerja sama."),
+        ),
+    )
+
+    @Test
+    fun homeEmonevPending() = shot {
+        HomeContent(
+            me = me, today = today, now = now, refreshing = false, crash = null, todayShift = shift,
+            onCopyCrash = {}, onDismissCrash = {}, onCapture = {}, onHistory = {}, onRefresh = {}, onLogout = {},
+            update = AppVersion(latestCode = 14000, latestName = "0.14.0", notes = "Kunci aplikasi dengan sidik jari."),
+            emonevPending = true,
+        )
+    }
+
+    @Test
+    fun emonevLockedTab() = shot {
+        id.albahjah.hris.ui.EmonevLockedContent("Pengajuan", "Cuti, izin, dan pengajuan lain", onEmonev = {})
+    }
+
+    @Test
+    fun emonevForm() = shot {
+        id.albahjah.hris.ui.EmonevForm(
+            id.albahjah.hris.data.EmonevCurrent(
+                emonevPeriod,
+                listOf(
+                    id.albahjah.hris.data.EmonevRatee("a", "AHMAD FAUZI", position = "Staf Gudang", subdivisionName = "Gudang"),
+                    id.albahjah.hris.data.EmonevRatee("b", "Budi Santoso", subdivisionName = "Gudang"),
+                ),
+            ),
+            id.albahjah.hris.data.EmonevDraft("p1", scores = mapOf("a" to mapOf("c1" to 5, "c2" to 4)), comments = mapOf("a" to "Selalu siap membantu.")),
+            onChange = {},
+        )
+    }
+
+    @Test
+    fun emonevResults() = shot {
+        id.albahjah.hris.ui.EmonevResultsContent(
+            listOf(
+                id.albahjah.hris.data.EmonevMyResult(
+                    emonevPeriod.copy(status = "closed"), raterCount = 6, overall = 4.25,
+                    scores = listOf(
+                        id.albahjah.hris.data.EmonevScore("c1", "Disiplin", 4.5),
+                        id.albahjah.hris.data.EmonevScore("c2", "Kerja sama", 4.0),
+                    ),
+                    comments = listOf("Rajin dan tepat waktu.", "Perlu lebih sering berbagi informasi."),
+                ),
+                id.albahjah.hris.data.EmonevMyResult(emonevPeriod.copy(id = "p0", title = "E-monev Uji Coba", status = "closed"), raterCount = 2, hidden = true),
+            ),
+            error = null, onRetry = {}, onBack = {},
+        )
+    }
+
     @Test
     fun payslipDetail() = shot {
         PayslipDetailContent(

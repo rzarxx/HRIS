@@ -37,6 +37,9 @@ import type {
   PayrollComponent,
   PayrollSettings,
   EmployeePayrollComponent,
+  EmonevPeriod,
+  EmonevProgressRow,
+  EmonevResult,
   Shift,
   WorkArrangement,
   SubdivisionWithStats,
@@ -321,6 +324,33 @@ export const usePayrollPeriod = (id: string | null) =>
     queryKey: ["payroll-period", id],
     queryFn: () => api.get<ItemResponse<PayrollPeriodDetail>>(`/admin/payroll/periods/${id}`).then((r) => r.data),
     enabled: !!id,
+  });
+
+export const useEmonevPeriods = () =>
+  useQuery({
+    queryKey: ["emonev-periods"],
+    queryFn: () => api.get<ListResponse<EmonevPeriod>>("/admin/emonev/periods").then((r) => r.data),
+  });
+
+export const useEmonevPeriod = (id: string | null) =>
+  useQuery({
+    queryKey: ["emonev-period", id],
+    queryFn: () => api.get<ItemResponse<EmonevPeriod>>(`/admin/emonev/periods/${id}`).then((r) => r.data),
+    enabled: !!id,
+  });
+
+export const useEmonevProgress = (id: string | null, enabled: boolean) =>
+  useQuery({
+    queryKey: ["emonev-progress", id],
+    queryFn: () => api.get<ListResponse<EmonevProgressRow>>(`/admin/emonev/periods/${id}/progress`).then((r) => r.data),
+    enabled: !!id && enabled,
+  });
+
+export const useEmonevResults = (id: string | null, enabled: boolean) =>
+  useQuery({
+    queryKey: ["emonev-results", id],
+    queryFn: () => api.get<ListResponse<EmonevResult>>(`/admin/emonev/periods/${id}/results`).then((r) => r.data),
+    enabled: !!id && enabled,
   });
 
 export const useEmployeePayroll = (periodId: string, employeeId: string | null) =>

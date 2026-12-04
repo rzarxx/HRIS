@@ -66,6 +66,7 @@ class Repository(
 ) {
     private val offline = MutableStateFlow<Long?>(null)
     private val update = MutableStateFlow<AppUpdateState?>(null)
+    private val emonev = MutableStateFlow(false)
     private var versionCheckedAt = 0L
 
     /** Hasil pemeriksaan versi terakhir; Required juga terisi saat server menjawab 426 (D63). */
@@ -73,6 +74,9 @@ class Repository(
 
     /** Waktu data cache yang sedang tampil karena server belum bisa dihubungi; null bila online (D62). */
     val offlineSince: StateFlow<Long?> = offline.asStateFlow()
+
+    /** Server menjawab EMONEV_REQUIRED: e-monev dibuka setelah profil dimuat, layar e-monev harus tampil (D80). */
+    val emonevRequired: StateFlow<Boolean> = emonev.asStateFlow()
 
     @Volatile
     private var client: ApiClient? = null
@@ -138,6 +142,7 @@ class Repository(
             throw e
         } catch (e: Throwable) {
             val err = e.toApiError()
+            if (err.code == "EMONEV_REQUIRED") emonev.value = true
             if (err.code == "APP_UPDATE_REQUIRED") {
                 update.value = AppUpdateState(UpdateLevel.Required, update.value?.version ?: AppVersion())
             }
@@ -503,6 +508,30 @@ class Repository(
 
     suspend fun readNotification(id: String) {
         call { readNotification(id) }
+    }
+
+    /** E-monev terbuka yang harus diisi (D80); null bila tidak ada, dan kunci layar dilepas. */
+    suspend fun emonevCurrent(): EmonevCurrent? = call { emonevCurrent().data }.also { if (it == null || it.submitted) emonev.value = false }
+
+    /** Mengirim penilaian untuk semua rekan sekaligus, lalu membuang draf di HP ini. */
+    suspend fun submitEmonev(body: EmonevSubmit) {
+        call {
+            val response = submitEmonev(body)
+            if (!response.isSuccessful) throw retrofit2.HttpException(response)
+        }
+        saveEmonevDraft(EmonevDraft())
+        emonev.value = false
+    }
+
+    suspend fun emonevResults(): List<EmonevMyResult> =
+        cached("emonev-results", ListSerializer(EmonevMyResult.serializer())) { emonevResults().data }
+
+    /** Draf penilaian disimpan terenkripsi di HP ini sampai terkirim; tidak pernah dikirim ke server sebelum itu. */
+    suspend fun emonevDraft(periodId: String): EmonevDraft? =
+        withContext(Dispatchers.IO) { cache?.get("emonev-draft", EmonevDraft.serializer())?.value }?.takeIf { it.periodId == periodId }
+
+    suspend fun saveEmonevDraft(draft: EmonevDraft) {
+        withContext(Dispatchers.IO) { cache?.put("emonev-draft", EmonevDraft.serializer(), draft) }
     }
 
     suspend fun payslips(): List<PayslipSummary> = cached("payslips", ListSerializer(PayslipSummary.serializer())) { payslips().data }

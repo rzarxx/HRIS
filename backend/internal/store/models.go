@@ -233,6 +233,49 @@ func (ns NullDeviceStatus) Value() (driver.Value, error) {
 	return string(ns.DeviceStatus), nil
 }
 
+type EmonevStatus string
+
+const (
+	EmonevStatusDraft  EmonevStatus = "draft"
+	EmonevStatusOpen   EmonevStatus = "open"
+	EmonevStatusClosed EmonevStatus = "closed"
+)
+
+func (e *EmonevStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EmonevStatus(s)
+	case string:
+		*e = EmonevStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EmonevStatus: %T", src)
+	}
+	return nil
+}
+
+type NullEmonevStatus struct {
+	EmonevStatus EmonevStatus
+	Valid        bool // Valid is true if EmonevStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEmonevStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.EmonevStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EmonevStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEmonevStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EmonevStatus), nil
+}
+
 type LeaveQuotaKind string
 
 const (
@@ -777,6 +820,57 @@ type EmailChangeRequest struct {
 	ExpiresAt pgtype.Timestamptz
 	UsedAt    pgtype.Timestamptz
 	CreatedAt pgtype.Timestamptz
+}
+
+type EmonevAssignment struct {
+	PeriodID uuid.UUID
+	RaterID  uuid.UUID
+	RateeID  uuid.UUID
+}
+
+type EmonevComment struct {
+	ID       uuid.UUID
+	PeriodID uuid.UUID
+	RateeID  uuid.UUID
+	Body     string
+}
+
+type EmonevCriterium struct {
+	ID          uuid.UUID
+	PeriodID    uuid.UUID
+	Name        string
+	Description string
+	SortOrder   int16
+}
+
+type EmonevPeriod struct {
+	ID          uuid.UUID
+	Title       string
+	Description string
+	StartsOn    pgtype.Date
+	EndsOn      pgtype.Date
+	Status      EmonevStatus
+	CreatedBy   uuid.UUID
+	OpenedBy    uuid.NullUUID
+	OpenedAt    pgtype.Timestamptz
+	ClosedBy    uuid.NullUUID
+	ClosedAt    pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type EmonevSubmission struct {
+	PeriodID    uuid.UUID
+	RaterID     uuid.UUID
+	SubmittedAt pgtype.Timestamptz
+}
+
+type EmonevTotal struct {
+	PeriodID    uuid.UUID
+	RateeID     uuid.UUID
+	CriterionID uuid.UUID
+	ScoreSum    int32
+	ScoreCount  int32
 }
 
 type Employee struct {

@@ -19,6 +19,7 @@ import (
 	"github.com/rzarxx/HRIS/backend/internal/dashboard"
 	"github.com/rzarxx/HRIS/backend/internal/device"
 	"github.com/rzarxx/HRIS/backend/internal/devsim"
+	"github.com/rzarxx/HRIS/backend/internal/emonev"
 	"github.com/rzarxx/HRIS/backend/internal/employee"
 	"github.com/rzarxx/HRIS/backend/internal/face"
 	"github.com/rzarxx/HRIS/backend/internal/leave"
@@ -223,6 +224,7 @@ func run() error {
 		Attendance:   attendance.NewHandler(attendance.NewService(pool, attendanceOpt).WithAccounts(authSvc)).WithLimiter(limiter),
 		Shift:        shift.NewHandler(shift.NewService(pool)),
 		Payroll:      payroll.NewHandler(payrollSvc),
+		Emonev:       emonev.NewHandler(emonev.NewService(pool)),
 		Approval:     approval.NewHandler(approvalSvc),
 		Leave:        leave.NewHandler(leaveSvc),
 		Signer:       signer,

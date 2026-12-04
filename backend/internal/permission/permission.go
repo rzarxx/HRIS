@@ -56,6 +56,10 @@ const (
 	WarningManage      = "warning:manage"
 	AnnouncementRead   = "announcement:read"
 	AnnouncementManage = "announcement:manage"
+	// E-monev 360 derajat (D80).
+	EmonevRespond      = "emonev:respond"
+	EmonevResultRead   = "emonev:result_read"
+	EmonevManage       = "emonev:manage"
 	DashboardRead      = "dashboard:read"
 	ApprovalFlowManage = "approval_flow:manage"
 	AuditRead          = "audit:read"
@@ -92,6 +96,8 @@ var base = map[string]Scope{
 	PayslipRead:       ScopeSelf,
 	WarningRead:       ScopeSelf,
 	AnnouncementRead:  ScopeAll,
+	EmonevRespond:     ScopeSelf,
+	EmonevResultRead:  ScopeSelf,
 }
 
 // Tambahan per role; menimpa scope dari base.
@@ -122,6 +128,7 @@ var extra = map[string]map[string]Scope{
 		AuditRead:          ScopeAll,
 		SettingsManage:     ScopeAll,
 		AccountManage:      ScopeAll,
+		EmonevManage:       ScopeAll,
 	},
 	RoleSubdiv: {
 		EmployeeRead:    ScopeSubdivision,
@@ -164,6 +171,7 @@ var extra = map[string]map[string]Scope{
 		DashboardRead:      ScopeAll,
 		ApprovalFlowManage: ScopeAll,
 		AuditRead:          ScopeAll,
+		EmonevManage:       ScopeAll,
 	},
 }
 

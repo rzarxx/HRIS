@@ -7,6 +7,10 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
 ## Belum dirilis
 
 ### Ditambahkan
+- **Pengumuman bisa ditampilkan lagi setelah diubah (D79).** Saat mengedit pengumuman yang sudah dibuka Pejuang,
+  form web menampilkan pilihan **Tampilkan lagi ke semua Pejuang**. Bila aktif, status baca semua Pejuang direset
+  sehingga pengumuman dan pop-up muncul lagi sebagai belum dibaca. Pilihan menyala otomatis bila judul, isi, atau
+  tipe berubah atau pengumuman diaktifkan ulang. API: field `reset_reads` pada `PATCH /v1/admin/announcements/{id}`.
 - **Urusan akun tanpa menghubungi SDM (D78).** Pejuang yang sudah mendaftarkan wajah kini bisa:
   - **Memakai HP baru langsung**: ketuk **Verifikasi wajah** di Beranda HP baru. Bila wajah cocok, HP baru
     disetujui dan HP lama otomatis dilepas, tanpa menunggu SDM.
@@ -273,6 +277,9 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   hanya tersimpan saat reset kata sandi, sehingga kata sandi awal Pejuang baru tidak kedaluwarsa.
 
 ### Perhatian saat memperbarui
+- **v0.17.1:** hanya server dan web: pilihan **Tampilkan lagi ke semua Pejuang** saat mengubah pengumuman (D79).
+  Tidak ada migrasi dan pengaturan server baru; cukup jalankan `deploy.sh`. Aplikasi Android tidak berubah, jadi AAB
+  0.17.1 yang dibuat otomatis dari tag tidak perlu diunggah ke Play dan versi terbaru di panel tetap 17000.
 - **v0.17.0:** migrasi 000029 (kode OTP reset kata sandi di `password_reset_tokens` dan tujuan verifikasi wajah
   `device_verify` serta `password_reset`) berjalan otomatis lewat `deploy.sh`. Tidak ada pengaturan server baru.
 - **v0.17.0:** kode OTP lupa kata sandi dikirim lewat SMTP yang diatur di panel super admin. Tanpa SMTP aktif, Pejuang

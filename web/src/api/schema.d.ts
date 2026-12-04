@@ -7317,6 +7317,11 @@ export interface components {
              * @default 10
              */
             min_read_seconds: number;
+            /**
+             * @description Hapus catatan buka/baca semua Pejuang agar pengumuman muncul lagi sebagai belum dibaca, termasuk pop-up (D79). Jumlah catatan yang dihapus dicatat di audit.
+             * @default false
+             */
+            reset_reads: boolean;
         };
         Announcement: {
             /** Format: uuid */

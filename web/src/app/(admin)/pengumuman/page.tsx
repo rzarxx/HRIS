@@ -54,8 +54,17 @@ export default function AnnouncementsPage() {
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [fileBusy, setFileBusy] = useState(false);
   const [fileError, setFileError] = useState<string>();
+  // Tampilkan ulang ke semua Pejuang (D79): null berarti mengikuti saran otomatis di bawah.
+  const [resetChoice, setResetChoice] = useState<boolean | null>(null);
   const qc = useQueryClient();
   const editingId = editing && editing !== "new" ? editing.id : undefined;
+  const original = editing && editing !== "new" ? editing : null;
+  const hasReaders = !!original && original.opened_count > 0;
+  // Isi, tipe, atau status aktif berubah: yang sudah membaca perlu melihatnya lagi.
+  const resetSuggested =
+    !!original &&
+    (form.title !== original.title || form.body !== original.body || form.type !== original.type || (!original.is_active && form.is_active));
+  const resetReads = hasReaders && (resetChoice ?? resetSuggested);
 
   async function addFile(file: File) {
     const problem = attachmentProblem(file, savedFiles.length + pendingFiles.length);
@@ -128,6 +137,7 @@ export default function AnnouncementsPage() {
           },
     );
     setSavedFiles(a === "new" ? [] : a.attachments);
+    setResetChoice(null);
     setPendingFiles([]);
     setFileError(undefined);
     setEditing(a);
@@ -144,6 +154,7 @@ export default function AnnouncementsPage() {
       ends_at: fromWibInput(form.ends_at),
       is_active: form.is_active,
       min_read_seconds: form.min_read_seconds.trim() === "" ? Number.NaN : Number(form.min_read_seconds),
+      ...(editingId ? { reset_reads: resetReads } : {}),
     };
     const fieldErrors = validate(announcementSchema, values);
     setErrors(fieldErrors ?? {});
@@ -313,6 +324,17 @@ export default function AnnouncementsPage() {
             <Toggle checked={form.is_active} onChange={(v) => set("is_active", v)} className="sm:col-span-2">
               Aktif
             </Toggle>
+            {hasReaders && (
+              <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <Toggle checked={resetReads} onChange={setResetChoice}>
+                  Tampilkan lagi ke semua Pejuang
+                </Toggle>
+                <p className="mt-1 text-xs text-slate-600">
+                  {original?.opened_count} Pejuang sudah membuka pengumuman ini. Bila aktif, status baca mereka direset sehingga
+                  pengumuman (termasuk pop-up) muncul lagi sebagai belum dibaca.
+                </p>
+              </div>
+            )}
           </form>
           <div>
             <p className="mb-2 text-center text-xs font-medium text-slate-500">Pratinjau di aplikasi</p>

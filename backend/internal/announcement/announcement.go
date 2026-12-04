@@ -76,6 +76,9 @@ type Input struct {
 	EndsAt         *string `json:"ends_at"`
 	IsActive       *bool   `json:"is_active"`
 	MinReadSeconds *int    `json:"min_read_seconds"`
+	// ResetReads hanya untuk PATCH: catatan buka/baca semua Pejuang dihapus agar pengumuman yang diubah
+	// atau diaktifkan ulang muncul lagi sebagai belum dibaca (D79).
+	ResetReads bool `json:"reset_reads"`
 }
 
 type validated struct {
@@ -301,6 +304,16 @@ func (s *Service) Update(ctx context.Context, entry audit.Entry, id uuid.UUID, d
 		}
 		if affected == 0 {
 			return httpx.ErrNotFound()
+		}
+		if in.ResetReads {
+			reset, err := q.ResetAnnouncementReads(ctx, id)
+			if err != nil {
+				return err
+			}
+			if entry.Detail == nil {
+				entry.Detail = map[string]any{}
+			}
+			entry.Detail["reads_reset"] = reset
 		}
 		entry.Action, entry.Entity, entry.EntityID = audit.AnnouncementUpdated, "announcement", id
 		return audit.Write(ctx, q, entry)

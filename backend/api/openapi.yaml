@@ -3952,6 +3952,12 @@ components:
           maximum: 120
           default: 10
           description: Detik minimal antara isi dibuka di aplikasi dan "Sudah baca" diterima server (D27)
+        reset_reads:
+          type: boolean
+          default: false
+          description: >-
+            Hapus catatan buka/baca semua Pejuang agar pengumuman muncul lagi sebagai belum dibaca, termasuk pop-up
+            (D79). Jumlah catatan yang dihapus dicatat di audit.
     Announcement:
       type: object
       required:

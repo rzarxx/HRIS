@@ -7062,7 +7062,7 @@ export interface paths {
         put?: never;
         /**
          * Buka e-monev
-         * @description Permission `emonev:manage`. Membentuk pasangan penilai dari susunan organisasi saat ini (rekan satu subdiv; kadiv dengan anggota divisinya). Sejak dibuka, aplikasi Pejuang yang belum mengisi dikunci `EMONEV_REQUIRED`. Hanya satu periode terbuka (409 `PERIOD_LOCKED`). Diaudit `emonev.opened`.
+         * @description Permission `emonev:manage`. Membentuk pasangan penilai dari susunan organisasi saat ini (rekan satu subdiv; kadiv dengan anggota divisinya). Sejak dibuka, fitur aplikasi selain e-monev dan presensi dikunci `EMONEV_REQUIRED` bagi Pejuang yang belum mengisi. Hanya satu periode terbuka (409 `PERIOD_LOCKED`). Diaudit `emonev.opened`.
          */
         post: {
             parameters: {
@@ -7431,7 +7431,7 @@ export interface components {
             photo_updated_at: string | null;
             /** @description Email baru yang menunggu konfirmasi lewat tautan di email itu (D59); null bila tidak ada. */
             pending_email: string | null;
-            /** @description Ada e-monev terbuka yang belum diisi; aplikasi menampilkan layar e-monev dan fitur lain dikunci `EMONEV_REQUIRED` (D80). */
+            /** @description Ada e-monev terbuka yang belum diisi; Beranda menampilkan kartu e-monev dan fitur selain e-monev dan presensi dikunci `EMONEV_REQUIRED` (D80). */
             emonev_pending: boolean;
         };
         MeUpdate: {

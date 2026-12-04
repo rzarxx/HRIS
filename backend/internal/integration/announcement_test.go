@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -70,8 +71,21 @@ func TestAnnouncementDeliveryAndReadTimer(t *testing.T) {
 		"title": "A", "body": "B", "type": "banner", "starts_at": start, "min_read_seconds": 121,
 	}).wantError(t, http.StatusBadRequest, "VALIDATION_FAILED")
 
+	// Pengumuman tanpa lampiran dikirim "attachments": [] (bukan null) agar aplikasi bisa membaca daftarnya.
+	var raw struct {
+		Data []map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(ops.do(http.MethodGet, "/v1/announcements/active", nil).want(t, http.StatusOK).body, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range raw.Data {
+		if string(a["attachments"]) != "[]" {
+			t.Errorf("attachments = %s, ingin []", a["attachments"])
+		}
+	}
+
 	got := activeIDs(t, ops)
-	if len(got) != 2 || got[all.ID].ID == "" || got[opsOnly.ID].ID == "" {
+	if len(got) != 2|| got[all.ID].ID == "" || got[opsOnly.ID].ID == "" {
 		t.Fatalf("pengumuman Operasional = %+v", got)
 	}
 	if a := got[all.ID]; a.OpenedAt != nil || a.ReadWaitSeconds != 15 {

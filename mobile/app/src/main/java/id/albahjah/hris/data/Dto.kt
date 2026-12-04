@@ -74,6 +74,8 @@ data class Me(
     @SerialName("has_photo") val hasPhoto: Boolean = false,
     @SerialName("photo_updated_at") val photoUpdatedAt: String? = null,
     @SerialName("pending_email") val pendingEmail: String? = null,
+    /** E-monev terbuka belum diisi: aplikasi hanya menampilkan layar e-monev (D80). */
+    @SerialName("emonev_pending") val emonevPending: Boolean = false,
 )
 
 // schema: MeUpdate
@@ -589,3 +591,87 @@ data class Payslip(
     @SerialName("net_clamped") val netClamped: Boolean = false,
 )
 
+
+// schema: EmonevCriterion
+/** Aspek yang dinilai di e-monev (D80). */
+@Serializable
+data class EmonevCriterion(
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String,
+    @SerialName("description") val description: String = "",
+)
+
+// schema: EmonevPeriod
+@Serializable
+data class EmonevPeriod(
+    @SerialName("id") val id: String,
+    @SerialName("title") val title: String,
+    @SerialName("description") val description: String = "",
+    @SerialName("starts_on") val startsOn: String,
+    @SerialName("ends_on") val endsOn: String,
+    @SerialName("status") val status: String,
+    @SerialName("closed_at") val closedAt: String? = null,
+    @SerialName("criteria") val criteria: List<EmonevCriterion> = emptyList(),
+)
+
+// schema: EmonevRatee
+@Serializable
+data class EmonevRatee(
+    @SerialName("employee_id") val employeeId: String,
+    @SerialName("full_name") val fullName: String,
+    @SerialName("nip") val nip: String = "",
+    @SerialName("position") val position: String? = null,
+    @SerialName("subdivision_name") val subdivisionName: String = "",
+)
+
+// schema: EmonevCurrent
+/** E-monev terbuka yang harus diisi; null dari server bila tidak ada. */
+@Serializable
+data class EmonevCurrent(
+    @SerialName("period") val period: EmonevPeriod,
+    @SerialName("ratees") val ratees: List<EmonevRatee> = emptyList(),
+    @SerialName("submitted") val submitted: Boolean = false,
+)
+
+// schema: EmonevRating
+@Serializable
+data class EmonevRating(
+    @SerialName("employee_id") val employeeId: String,
+    @SerialName("scores") val scores: Map<String, Int>,
+    @SerialName("comment") val comment: String = "",
+)
+
+// schema: EmonevSubmit
+@Serializable
+data class EmonevSubmit(
+    @SerialName("period_id") val periodId: String,
+    @SerialName("ratings") val ratings: List<EmonevRating>,
+)
+
+// schema: EmonevScore
+@Serializable
+data class EmonevScore(
+    @SerialName("criterion_id") val criterionId: String,
+    @SerialName("name") val name: String,
+    @SerialName("average") val average: Double,
+)
+
+// schema: EmonevMyResult
+/** Hasil sendiri satu periode yang sudah ditutup; [hidden] bila penilai kurang dari 3 (D80). */
+@Serializable
+data class EmonevMyResult(
+    @SerialName("period") val period: EmonevPeriod,
+    @SerialName("rater_count") val raterCount: Int = 0,
+    @SerialName("hidden") val hidden: Boolean = false,
+    @SerialName("overall") val overall: Double? = null,
+    @SerialName("scores") val scores: List<EmonevScore> = emptyList(),
+    @SerialName("comments") val comments: List<String> = emptyList(),
+)
+
+/** Draf penilaian e-monev di HP ini sampai terkirim: per rekan, nilai per aspek dan komentar. */
+@Serializable
+data class EmonevDraft(
+    val periodId: String = "",
+    val scores: Map<String, Map<String, Int>> = emptyMap(),
+    val comments: Map<String, String> = emptyMap(),
+)

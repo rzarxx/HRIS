@@ -213,6 +213,8 @@ Role `superadmin` (D34) adalah role tertinggi dan tidak ditulis sebagai kolom di
 | `warning:manage` | | | | ✔ |
 | `announcement:read` | ✔ | ✔ | ✔ | ✔ |
 | `announcement:manage` | | | | ✔ |
+| `emonev:respond`, `emonev:result_read` (isi e-monev dan lihat hasil sendiri, D80) | self | self | self | self |
+| `emonev:manage` (periode, aspek, progres, hasil tanpa nama penilai, D80) | | | | ✔ |
 | `dashboard:read` | | | | ✔ |
 | `approval_flow:manage` | | | | ✔ |
 | `audit:read` | | | | ✔ |
@@ -509,7 +511,7 @@ Data biometrik tergolong data pribadi bersifat spesifik dalam UU PDP (UU 27/2022
 - Monitoring: error rate, latensi clock-in, lonjakan login gagal, lonjakan `review`.
 
 ### 5.11 Registry Event Audit
-`auth.login_success`, `auth.login_failed`, `auth.logout`, `auth.mfa_enabled`, `auth.mfa_failed`, `auth.password_changed`, `auth.session_revoked`, `auth.refresh_reuse_detected`, `org.updated`, `user.created`, `user.locked`, `user.unlocked`, `user.role_changed`, `user.mfa_policy_changed`, `user.mfa_reset`, `user.password_reset`, `user.email_changed`, `user.email_change_requested`, `auth.password_reset_requested`, `auth.password_reset_completed`, `email.delivery_failed`, `employee.created`, `employee.updated`, `employee.deactivated`, `employee.imported`, `employee.salary_changed`, `device.registered`, `device.approved`, `device.revoked`, `device.integrity_tier_changed`, `employee.work_arrangement_changed`, `face.enrolled`, `face.reset`, `attendance.clock_in`, `attendance.clock_out`, `attendance.rejected`, `attendance.review_resolved`, `attendance.adjusted`, `approval.approved`, `approval.rejected`, `approval.escalated`, `leave.requested`, `leave.cancelled`, `leave_type.changed`, `payroll.rules_changed`, `payroll.period_created`, `payroll.generated`, `payroll.adjusted`, `payroll.submitted`, `payroll.rejected`, `payroll.finalized`, `payroll.paid`, `warning.issued`, `announcement.created`, `announcement.updated`, `announcement.deleted`, `settings.changed`, `data.exported`.
+`auth.login_success`, `auth.login_failed`, `auth.logout`, `auth.mfa_enabled`, `auth.mfa_failed`, `auth.password_changed`, `auth.session_revoked`, `auth.refresh_reuse_detected`, `org.updated`, `user.created`, `user.locked`, `user.unlocked`, `user.role_changed`, `user.mfa_policy_changed`, `user.mfa_reset`, `user.password_reset`, `user.email_changed`, `user.email_change_requested`, `auth.password_reset_requested`, `auth.password_reset_completed`, `email.delivery_failed`, `employee.created`, `employee.updated`, `employee.deactivated`, `employee.imported`, `employee.salary_changed`, `device.registered`, `device.approved`, `device.revoked`, `device.integrity_tier_changed`, `employee.work_arrangement_changed`, `face.enrolled`, `face.reset`, `attendance.clock_in`, `attendance.clock_out`, `attendance.rejected`, `attendance.review_resolved`, `attendance.adjusted`, `approval.approved`, `approval.rejected`, `approval.escalated`, `leave.requested`, `leave.cancelled`, `leave_type.changed`, `payroll.rules_changed`, `payroll.period_created`, `payroll.generated`, `payroll.adjusted`, `payroll.submitted`, `payroll.rejected`, `payroll.finalized`, `payroll.paid`, `emonev.period_created`, `emonev.period_updated`, `emonev.opened`, `emonev.closed`, `emonev.submitted`, `warning.issued`, `announcement.created`, `announcement.updated`, `announcement.deleted`, `settings.changed`, `data.exported`.
 
 Tambahan event: `face.capture_viewed` untuk akses selfie peninjauan, `face.remote_permission_granted` dan `face.remote_permission_revoked` untuk pengelolaan izin jarak jauh. Pemakaian izin dicatat pada `face.enrolled`.
 
@@ -561,6 +563,9 @@ DDL dasar ada di `QUERY.sql`; perubahan di **Lampiran A** (yang berlaku). Beriku
 | `warnings` | `level`, `reason`, `issued_by`, `issued_at`, `acknowledged_at` | |
 | `announcements`, `announcement_reads` | `title`, `body`, `type`, `division_id`, `starts_at`, `ends_at`, `is_active`, `min_read_seconds`; `opened_at`, `read_at` | Timer baca, D27 |
 | `announcement_attachments` | `announcement_id`, `file_name`, `content_type`, `size_bytes`, `storage_key`, `created_by` | Lampiran PDF/JPEG/PNG, maks 5 per pengumuman; berkas terenkripsi pada kunci `announcements/` di penyimpanan privat (D54) |
+| `emonev_periods`, `emonev_criteria` | `title`, `description`, `starts_on`, `ends_on`, `status`, `opened_by`, `opened_at`, `closed_by`, `closed_at`; aspek: `name`, `description`, `sort_order` | Paling banyak satu periode `open`; aspek hanya diubah saat draft (D80) |
+| `emonev_assignments`, `emonev_submissions` | `period_id`, `rater_id`, `ratee_id`; kiriman: `period_id`, `rater_id`, `submitted_at` | Pasangan penilai dibentuk saat dibuka. Kiriman hanya mencatat bahwa penilai sudah mengisi (D80) |
+| `emonev_totals`, `emonev_comments` | `period_id`, `ratee_id`, `criterion_id`, `score_sum`, `score_count`; komentar: `ratee_id`, `body` | Tanpa kolom penilai dan tanpa waktu: nilai hanya agregat, komentar disisipkan acak (D80) |
 | `notifications` | `employee_id`, `type`, `ref_id`, `title`, `body`, `read_at`, `created_at` | Unik `(employee_id, type, ref_id)`; baru tipe `payslip_ready` (D68) |
 | `uploads` | `id`, `owner_employee_id`, `purpose`, `storage_key`, `mime`, `size_bytes`, `sha256` | |
 | `audit_logs` | `id`, `user_id`, `action`, `entity`, `entity_id`, `detail`, `ip`, `created_at` | Append-only |
@@ -569,6 +574,7 @@ DDL dasar ada di `QUERY.sql`; perubahan di **Lampiran A** (yang berlaku). Beriku
 | Enum | Nilai |
 |---|---|
 | `user_role` | `pejuang`, `subdiv`, `kadiv`, `sdm` |
+| `emonev_status` | `draft`, `open`, `closed` |
 | `client` (sesi) | `web`, `mobile` |
 | `request_kind` | `leave`, `cash_advance`, `transfer` |
 | `request_status` | `pending`, `approved`, `rejected`, `cancelled` |
@@ -650,6 +656,7 @@ Daftar memakai `?page=&per_page=&q=&sort=` (contoh `sort=-created_at`) dan filte
 | 403 | `APPROVAL_NOT_YOUR_TURN` | Bukan giliran/bukan approver langkah ini |
 | 403 | `APPROVAL_SELF_FORBIDDEN` | Tidak boleh menyetujui pengajuan sendiri |
 | 403 | `MAKER_CHECKER_VIOLATION` | Pembuat tidak boleh finalisasi |
+| 403 | `EMONEV_REQUIRED` | Sesi aplikasi belum mengisi e-monev yang sedang dibuka; fitur selain e-monev, presensi (beserta wajah dan perangkat), profil, dan logout dikunci (D80) |
 | 404 | `NOT_FOUND` | Tidak ada, atau di luar scope |
 | 405 | `METHOD_NOT_ALLOWED` | Method tidak didukung path ini |
 | 409 | `ALREADY_CLOCKED_IN` | Sudah absen masuk hari ini |
@@ -697,6 +704,9 @@ Daftar memakai `?page=&per_page=&q=&sort=` (contoh `sort=-created_at`) dan filte
 | 400 | `EMAIL_CHANGE_INVALID` | Tautan konfirmasi ganti email salah, kedaluwarsa, atau sudah dipakai |
 | 409 | `ACCOUNT_CHANGE_NOT_ALLOWED` | Peran atau A2F akun tidak bisa diubah dari panel (super admin, kepala unit, atau Pejuang nonaktif) |
 | 503 | `FILE_SCAN_UNAVAILABLE` | Pemindai malware tidak tersedia atau gagal memberi hasil; unggahan ditolak |
+
+| 409 | `EMONEV_NOT_OPEN` | Tidak ada e-monev terbuka yang perlu diisi Pejuang ini (D80) |
+| 409 | `EMONEV_ALREADY_SUBMITTED` | E-monev periode ini sudah dikirim; hanya sekali per periode (D80) |
 
 Setiap `code` baru wajib ditambahkan di tabel ini.
 
@@ -753,6 +763,8 @@ Setiap `code` baru wajib ditambahkan di tabel ini.
 | GET | `/v1/payslips`, `/v1/payslips/{id}`, `/v1/payslips/{id}/pdf` | `payslip:read`. Milik sendiri, hanya periode final atau dibayar (D68) |
 | GET | `/v1/warnings`, `POST /v1/warnings/{id}/acknowledge` | `warning:read` |
 | GET | `/v1/announcements/active`, `POST /v1/announcements/{id}/open`, `POST /v1/announcements/{id}/read` | `announcement:read` |
+| GET, POST | `/v1/emonev/current`, `/v1/emonev/current/submit` | `emonev:respond`. E-monev terbuka untuk Pejuang ini (null bila tidak ada) dan kirim sekali untuk semua rekan (D80) |
+| GET | `/v1/emonev/results` | `emonev:result_read`. Hasil sendiri dari periode yang sudah ditutup (D80) |
 | GET | `/v1/announcements/{id}/attachments/{attachment_id}` | `announcement:read`; hanya pengumuman yang sedang tayang bagi pemanggil (D54) |
 | GET | `/v1/notifications`, `POST /v1/notifications/{id}/read`, `POST /v1/notifications/read-all` | self. `meta.unread` jumlah belum dibaca (D68); jenis pengajuan dan tandai semua dibaca (D73); `/open` dengan timer baca menyusul |
 | POST | `/v1/uploads` | self (multipart, `purpose`) |
@@ -813,6 +825,10 @@ Setiap `code` baru wajib ditambahkan di tabel ini.
 | POST | `/v1/admin/payroll/periods/{id}/generate`, `/submit` | `payroll:manage` |
 | POST | `/v1/admin/payroll/periods/{id}/finalize`, `/reject`, `/mark-paid` | `payroll:finalize`; finalize oleh SDM lain dari pembuat |
 | GET, PUT | `/v1/admin/payroll/periods/{id}/employees/{employee_id}` | `payroll:manage`. Rincian slip dan isian per periode |
+| GET, POST | `/v1/admin/emonev/periods` | `emonev:manage` (D80) |
+| GET, PATCH, DELETE | `/v1/admin/emonev/periods/{id}` | `emonev:manage`. Ubah dan hapus hanya saat draft |
+| POST | `/v1/admin/emonev/periods/{id}/open`, `/close` | `emonev:manage` |
+| GET | `/v1/admin/emonev/periods/{id}/progress`, `/results` | `emonev:manage`. Hasil hanya setelah ditutup |
 | GET | `/v1/admin/payroll/periods/{id}/employees/{employee_id}/pdf` | `payroll:manage`. PDF slip; bertanda DRAF sebelum final (D68) |
 | GET, POST | `/v1/admin/warnings` | `warning:manage` |
 | CRUD | `/v1/admin/announcements` | `announcement:manage`. Daftar dan detail memuat `audience_count`, `opened_count`, `read_count` |
@@ -1760,6 +1776,7 @@ Estimasi untuk tim kecil; sesuaikan setelah kapasitas tim jelas.
 | D77 | Kata sandi awal punya masa tenggang 2 hari (menggantikan batas 72 jam D53). Selama masa tenggang semua fitur terbuka dan Beranda menampilkan pengingat dengan batas waktunya. Lewat dari itu login tetap berhasil, tetapi presensi dan fitur lain dikunci (`PASSWORD_CHANGE_REQUIRED`) dan aplikasi langsung membuka halaman ganti kata sandi; `AUTH_INITIAL_PASSWORD_EXPIRED` dihapus. SDM dan super admin tetap wajib mengganti sejak login pertama. `GET /v1/me` menambah `password_change_required` dan `password_change_due_at` | Permintaan pemilik proyek agar Pejuang yang terlambat mengganti kata sandi tidak keluar sendiri dan tidak merepotkan SDM dengan reset. Konsekuensi: setelah masa tenggang, orang yang menebak kata sandi awal akun yang belum pernah diganti bisa masuk dan mengganti kata sandinya; mitigasinya kunci 5 kali gagal, HP baru tetap perlu persetujuan SDM untuk presensi, dan login tercatat di audit |
 | D78 | Urusan akun yang dulu menunggu SDM bisa diselesaikan Pejuang sendiri: (1) HP baru disetujui lewat verifikasi wajah dari HP itu (`POST /v1/devices/me/verify-face`, challenge `device_verify`); HP lama dan sesinya dicabut seperti persetujuan SDM; (2) lupa kata sandi lewat kode OTP 6 angka di email (`POST /v1/auth/password/reset-code`), tetap bersama tautan web; (3) tanpa email, kata sandi diatur ulang lewat verifikasi wajah dari HP yang sudah disetujui untuk akun itu (`/v1/auth/password/face-challenge` lalu `/face-reset`); (4) daftar ulang wajah di luar kantor tanpa izin SDM bila template baru cocok dengan template lama; (5) akun terkunci karena salah kata sandi dibuka oleh reset berhasil, sedangkan kunci dari SDM tetap. Verifikasi wajah mandiri hanya menerima kemiripan di atas `face.threshold_pass` (tanpa jalur review), memakai liveness, `device_proof`, dan integritas HP seperti presensi, ditahan setelah 5 kali gagal dalam 1 jam, tercatat di audit (`device.approved`, `auth.password_reset_completed`, `face.enrolled` dengan metodenya) dan `attendance_attempts`, serta mengirim pemberitahuan keamanan ke email bila ada. Migrasi 000029 menambah `code_hash` dan `code_attempts` di `password_reset_tokens` dan tujuan challenge baru. Tetap lewat SDM: pendaftaran wajah pertama di luar kantor, HP yang dicabut SDM atau gagal integritas, review presensi, koreksi presensi dan pulang otomatis, data SDM, persetujuan cuti, reset A2F, dan kunci akun dari SDM | Permintaan pemilik proyek agar Pejuang tidak perlu menghubungi SDM untuk urusan yang bisa dibuktikan dengan wajahnya sendiri atau email terdaftar. Konsekuensi: orang yang mirip sekali dengan Pejuang dan memegang HP-nya bisa menyetujui HP atau mengganti kata sandi; mitigasinya ambang lolos yang ketat, liveness, bukti kunci dan integritas HP, batas percobaan, audit, dan email pemberitahuan. Reset lewat tautan kini juga tidak lagi membuka kunci dari SDM |
 | D79 | Saat mengubah pengumuman, SDM dapat memilih **Tampilkan lagi ke semua Pejuang** (`reset_reads` pada `PATCH /v1/admin/announcements/{id}`): semua catatan buka/baca pengumuman itu dihapus sehingga pengumuman, termasuk pop-up, muncul lagi sebagai belum dibaca dan timer baca dimulai ulang. Form web menyalakannya otomatis bila judul, isi, atau tipe berubah atau pengumuman diaktifkan ulang, dan hanya ditampilkan bila sudah ada Pejuang yang membuka. Jumlah catatan yang dihapus tercatat di audit `announcement.updated` (`reads_reset`). Tanpa pilihan ini status baca tetap | Laporan SDM: pengumuman yang diedit atau diaktifkan ulang tidak muncul lagi di aplikasi bagi Pejuang yang sudah membacanya. Konsekuensi: riwayat siapa membaca versi lama hilang (tersisa jumlahnya di audit); koreksi kecil seperti salah ketik bisa disimpan tanpa reset dengan mematikan pilihannya |
+| D80 | **E-monev 360 derajat.** SDM (`emonev:manage`) membuat periode dengan 1-20 aspek; saat dibuka, pasangan penilai dibentuk dari susunan organisasi: setiap Pejuang aktif yang punya akun menilai rekan satu subdiv, kadiv menilai semua anggota divisinya, dan anggota menilai kadivnya; tidak menilai diri sendiri. Penilaian skala 1-5 per aspek dan komentar opsional (maks 500 karakter), dikirim sekali untuk semua rekan. Sejak dibuka sampai Pejuang mengirim, sesi **aplikasi** ditolak 403 `EMONEV_REQUIRED` untuk fitur selain e-monev, presensi (absen masuk dan pulang, riwayat, wajah, perangkat), `/v1/me`, dan logout, sehingga Pejuang tidak terlambat karena e-monev; Beranda tetap tampil dengan kartu e-monev berwarna oranye sebagai slide pertama, dan tab yang terkunci membuka layar e-monev; web admin tidak dikunci agar SDM tetap bisa mengelola periode. `GET /v1/me` memuat `emonev_pending`. **Kerahasiaan:** nilai hanya disimpan sebagai agregat (`emonev_totals`: jumlah dan banyaknya nilai per Pejuang dan aspek) dan komentar tanpa penilai maupun waktu, disisipkan dalam urutan acak; yang dicatat per penilai hanya bahwa ia sudah mengirim. SDM pun tidak bisa melihat siapa memberi nilai berapa. Hasil (rata-rata per aspek, rata-rata total, komentar) tampil untuk SDM dan Pejuang yang dinilai setelah periode ditutup, dan disembunyikan bila penilainya kurang dari 3. Hanya satu periode terbuka. Audit `emonev.submitted` tanpa nilai | Permintaan pemilik: penilaian 360 derajat per divisi/subdiv yang adil dan rahasia, wajib diisi sebelum memakai aplikasi. Konsekuensi: nilai yang janggal tidak bisa ditelusuri ke penilainya; pengelola database yang bisa membaca WAL atau urutan fisik baris masih bisa mengaitkan waktu kiriman dengan komentar; Pejuang yang bergabung setelah periode dibuka tidak ikut; aplikasi lama tanpa layar e-monev harus diperbarui (naikkan versi minimum) sebelum periode pertama dibuka |
 | D15 | (Diganti D67, endpoint dihapus.) `/v1/admin/reports/payroll-preview` mewajibkan `attendance:report` dan `payroll:manage` | Respons memuat gaji, sedangkan §7.6 membatasi `base_salary` untuk `sdm` dan pemilik data |
 
 ### 14.2 Pertanyaan yang Harus Dijawab (blokir pekerjaan terkait)

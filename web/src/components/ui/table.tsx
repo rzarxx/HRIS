@@ -98,8 +98,22 @@ export function Th({ children, align = "left", className = "" }: { children?: Re
   );
 }
 
-export function Td({ children, align = "left", className = "" }: { children?: ReactNode; align?: "left" | "right" | "center"; className?: string }) {
-  return <td className={`border-b border-slate-100 px-4 py-3 text-slate-700 transition-colors ${alignCls[align]} ${className}`}>{children}</td>;
+export function Td({
+  children,
+  align = "left",
+  className = "",
+  colSpan,
+}: {
+  children?: ReactNode;
+  align?: "left" | "right" | "center";
+  className?: string;
+  colSpan?: number;
+}) {
+  return (
+    <td colSpan={colSpan} className={`border-b border-slate-100 px-4 py-3 text-slate-700 transition-colors ${alignCls[align]} ${className}`}>
+      {children}
+    </td>
+  );
 }
 
 export function Pagination({

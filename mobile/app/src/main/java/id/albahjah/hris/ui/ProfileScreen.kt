@@ -91,6 +91,7 @@ fun ProfileContent(
     onFontSize: () -> Unit = {},
     footer: String? = null,
     onChildren: () -> Unit = {},
+    onEmonevResults: () -> Unit = {},
     onMessage: (String) -> Unit = {},
     onTour: () -> Unit = {},
 ) {
@@ -174,6 +175,8 @@ fun ProfileContent(
                 ProfileRow(FigmaIcons.UserBold, "Data pribadi", onClick = onPersonalData)
                 RowDivider()
                 ProfileRow(FigmaIcons.User, "Data anak", onClick = onChildren)
+                RowDivider()
+                ProfileRow(FigmaIcons.MessageText, "Hasil e-monev", onClick = onEmonevResults)
                 RowDivider()
                 ProfileRow(HrisIcons.Smartphone, "Perangkat ini", trailing = deviceText(me.deviceStatus))
                 RowDivider()

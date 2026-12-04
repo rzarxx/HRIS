@@ -128,6 +128,9 @@ fun HomeContent(
     /** Status area kantor dari posisi terakhir (D76); null bila tidak perlu ditampilkan. */
     area: AreaStatus? = null,
     onRequestLocation: () -> Unit = {},
+    /** E-monev terbuka dan belum dikirim (D80): kartu oranye menjadi slide pertama. */
+    emonevPending: Boolean = false,
+    onEmonev: () -> Unit = {},
 ) {
     // Pita hijau tua di bawah status bar, jadi ikon status bar dibuat terang.
     StatusBarIcons(dark = false)
@@ -137,6 +140,13 @@ fun HomeContent(
     // Pembaruan untuk carousel, yang paling penting lebih dulu. Slip dan pengajuan tampil sampai dibuka;
     // banner pengumuman sampai berakhir (D73).
     val updates = buildList {
+        if (emonevPending) add(StackCard("emonev") {
+            UpdateBanner(
+                Fa.ClipboardList, EmonevOrange, "E-monev wajib diisi",
+                "Nilai rekan kerja Anda secara rahasia. Pengajuan dan slip terbuka lagi setelah dikirim.",
+                "Isi sekarang", onEmonev,
+            )
+        })
         if (update != null) add(StackCard("update:${update.latestName}") {
             UpdateBanner(
                 Fa.Mobile, Color(0xFF175CD3), "Versi ${update.latestName} tersedia",
@@ -564,7 +574,7 @@ private fun PulsingStatusDot() {
     )
 }
 
-private fun titleCaseName(value: String): String = value.trim().split(Regex("\\s+")).joinToString(" ") { word ->
+internal fun titleCaseName(value: String): String = value.trim().split(Regex("\\s+")).joinToString(" ") { word ->
     word.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 }
 
@@ -624,6 +634,9 @@ private fun UpdateBanner(glyph: String, color: Color, title: String, body: Strin
         FaBox(glyph, Color.White, size = 64.dp, background = Color.White.copy(alpha = 0.16f), border = Color.White.copy(alpha = 0.38f))
     }
 }
+
+/** Oranye khusus kartu e-monev (D80); cukup gelap agar teks putih tetap terbaca. */
+private val EmonevOrange = Color(0xFFC2410C)
 
 /** Ikon dan warna banner untuk notifikasi pengajuan (D73). */
 private fun notificationLook(n: AppNotification): Pair<String, Color> = when (n.type) {

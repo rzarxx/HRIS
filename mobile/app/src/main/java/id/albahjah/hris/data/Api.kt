@@ -176,6 +176,15 @@ interface HrisApi {
 
     @GET("v1/payslips/{id}/pdf")
     suspend fun payslipPdf(@Path("id") id: String): ResponseBody
+
+    @GET("v1/emonev/current")
+    suspend fun emonevCurrent(): DataResponse<EmonevCurrent?>
+
+    @POST("v1/emonev/current/submit")
+    suspend fun submitEmonev(@Body body: EmonevSubmit): retrofit2.Response<Unit>
+
+    @GET("v1/emonev/results")
+    suspend fun emonevResults(): DataResponse<List<EmonevMyResult>>
 }
 
 /** Dipakai terpisah dari [HrisApi] agar perpanjangan sesi tidak memicu dirinya sendiri. */

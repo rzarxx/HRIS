@@ -14,6 +14,7 @@ import (
 	"github.com/rzarxx/HRIS/backend/internal/auth"
 	"github.com/rzarxx/HRIS/backend/internal/dashboard"
 	"github.com/rzarxx/HRIS/backend/internal/device"
+	"github.com/rzarxx/HRIS/backend/internal/emonev"
 	"github.com/rzarxx/HRIS/backend/internal/employee"
 	"github.com/rzarxx/HRIS/backend/internal/leave"
 	"github.com/rzarxx/HRIS/backend/internal/location"
@@ -46,6 +47,7 @@ type Deps struct {
 	Approval     *approval.Handler
 	Leave        *leave.Handler
 	Payroll      *payroll.Handler
+	Emonev       *emonev.Handler
 	Signer       *auth.TokenSigner
 	SessionCheck auth.SessionChecker
 	Limiter      auth.Limiter
@@ -111,6 +113,10 @@ func routes(d Deps) []Route {
 		guarded(http.MethodGet, "/v1/payslips", d.Payroll.MyPayslips, permission.PayslipRead),
 		guarded(http.MethodGet, "/v1/payslips/{id}", d.Payroll.MyPayslip, permission.PayslipRead),
 		guarded(http.MethodGet, "/v1/payslips/{id}/pdf", d.Payroll.MyPayslipPDF, permission.PayslipRead),
+		// E-monev 360 derajat (D80): satu-satunya fitur aplikasi yang terbuka saat e-monev wajib diisi.
+		guarded(http.MethodGet, "/v1/emonev/current", d.Emonev.Current, permission.EmonevRespond),
+		guarded(http.MethodPost, "/v1/emonev/current/submit", d.Emonev.Submit, permission.EmonevRespond),
+		guarded(http.MethodGet, "/v1/emonev/results", d.Emonev.MyResults, permission.EmonevResultRead),
 		guarded(http.MethodPatch, "/v1/me", d.Employee.UpdateMe, permission.ProfileUpdate),
 		guarded(http.MethodDelete, "/v1/me/email-change", d.Auth.CancelEmailChange, permission.ProfileUpdate),
 		guarded(http.MethodGet, "/v1/me/children", d.Employee.MyChildren, permission.ProfileRead),
@@ -268,6 +274,16 @@ func routes(d Deps) []Route {
 		guarded(http.MethodPut, "/v1/admin/payroll/settings", d.Payroll.SetSettings, permission.PayrollManage),
 		guarded(http.MethodGet, "/v1/admin/employees/{id}/payroll-components", d.Payroll.EmployeeComponents, permission.PayrollManage),
 		guarded(http.MethodPut, "/v1/admin/employees/{id}/payroll-components", d.Payroll.SetEmployeeComponents, permission.PayrollManage),
+		// E-monev (D80): periode, aspek, progres, dan hasil tanpa nama penilai.
+		guarded(http.MethodGet, "/v1/admin/emonev/periods", d.Emonev.ListPeriods, permission.EmonevManage),
+		guarded(http.MethodPost, "/v1/admin/emonev/periods", d.Emonev.CreatePeriod, permission.EmonevManage),
+		guarded(http.MethodGet, "/v1/admin/emonev/periods/{id}", d.Emonev.Period, permission.EmonevManage),
+		guarded(http.MethodPatch, "/v1/admin/emonev/periods/{id}", d.Emonev.UpdatePeriod, permission.EmonevManage),
+		guarded(http.MethodDelete, "/v1/admin/emonev/periods/{id}", d.Emonev.DeletePeriod, permission.EmonevManage),
+		guarded(http.MethodPost, "/v1/admin/emonev/periods/{id}/open", d.Emonev.Open, permission.EmonevManage),
+		guarded(http.MethodPost, "/v1/admin/emonev/periods/{id}/close", d.Emonev.Close, permission.EmonevManage),
+		guarded(http.MethodGet, "/v1/admin/emonev/periods/{id}/progress", d.Emonev.Progress, permission.EmonevManage),
+		guarded(http.MethodGet, "/v1/admin/emonev/periods/{id}/results", d.Emonev.Results, permission.EmonevManage),
 	}
 }
 

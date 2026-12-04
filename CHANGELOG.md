@@ -258,6 +258,9 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   (sekitar 4 detik untuk 1.000 baris). Kata sandi pilihan sendiri tetap memakai parameter penuh.
 
 ### Diperbaiki
+- **Pengumuman baru tidak muncul di aplikasi.** `GET /v1/announcements/active` mengirim `"attachments": null`
+  untuk pengumuman tanpa lampiran, sehingga aplikasi gagal membaca seluruh daftar dan tetap memakai daftar lama.
+  Kini selalu dikirim `[]`. Perbaikan di server, aplikasi tidak perlu diperbarui.
 - **Kode versi di kartu Versi aplikasi Android mengikuti rumus rilis.** 0.14.0 kini dihitung 14000
   (major·1.000.000 + minor·1.000 + patch), sama dengan versionCode aplikasi. Sebelumnya dihitung 1400 sehingga
   pemberitahuan versi baru dan versi minimum tidak akan berfungsi. Server kini menolak kode yang tidak cocok dengan

@@ -336,7 +336,15 @@ func (s *Service) SessionState(ctx context.Context, sessionID uuid.UUID) (Sessio
 	if err != nil {
 		return SessionState{}, err
 	}
+	// Kunci e-monev hanya untuk aplikasi; web admin SDM tetap bisa membuka dan menutup periode (D80).
+	emonevPending := false
+	if row.IsActive && row.Client == "mobile" {
+		if emonevPending, err = s.q.EmonevPendingFor(ctx, row.EmployeeID); err != nil {
+			return SessionState{}, err
+		}
+	}
 	return SessionState{
+		EmonevPending:      emonevPending,
 		Active:             row.IsActive,
 		MustChangePassword: row.PasswordChangeRequired,
 		MFASetupRequired:   s.mfaSetupRequired(string(row.Role), row.MfaEnabled, row.MfaRequired),
@@ -383,6 +391,9 @@ type Me struct {
 	PhotoUpdatedAt *string `json:"photo_updated_at"`
 	// PendingEmail adalah email baru yang menunggu konfirmasi lewat tautan di email itu (D59).
 	PendingEmail *string `json:"pending_email"`
+	// EmonevPending: ada e-monev terbuka yang belum diisi; aplikasi menampilkan layar e-monev dan fitur lain
+	// dikunci (D80).
+	EmonevPending bool `json:"emonev_pending"`
 }
 
 type Ref struct {
@@ -423,7 +434,12 @@ func (s *Service) Me(ctx context.Context, userID, deviceID uuid.UUID) (Me, error
 	if err != nil {
 		return Me{}, err
 	}
+	emonevPending, err := s.q.EmonevPendingFor(ctx, row.EmployeeID)
+	if err != nil {
+		return Me{}, err
+	}
 	return Me{
+		EmonevPending:          emonevPending,
 		UserID:                 row.UserID.String(),
 		EmployeeID:             row.EmployeeID.String(),
 		Role:                   role,

@@ -1,6 +1,7 @@
 package id.albahjah.hris
 
 import id.albahjah.hris.data.Payslip
+import kotlinx.serialization.builtins.nullable
 import id.albahjah.hris.data.PayslipItem
 import id.albahjah.hris.ui.dateRangeLabel
 import id.albahjah.hris.data.AttendanceRecord
@@ -1055,5 +1056,45 @@ class PasswordGraceTest {
         val now = java.time.ZonedDateTime.of(2026, 12, 1, 8, 0, 0, 0, wib)
         assertTrue(passwordLocked(me.copy(mustChangePassword = true, passwordChangeRequired = true), now))
         assertFalse(passwordLocked(me, now))
+    }
+}
+
+class EmonevTest {
+    private val current = id.albahjah.hris.data.EmonevCurrent(
+        period = id.albahjah.hris.data.EmonevPeriod(
+            id = "p1", title = "E-monev", startsOn = "2026-12-01", endsOn = "2026-12-10", status = "open",
+            criteria = listOf(id.albahjah.hris.data.EmonevCriterion("c1", "Disiplin"), id.albahjah.hris.data.EmonevCriterion("c2", "Kerja sama")),
+        ),
+        ratees = listOf(id.albahjah.hris.data.EmonevRatee("a", "Ahmad"), id.albahjah.hris.data.EmonevRatee("b", "Budi")),
+    )
+
+    @Test
+    fun completeOnlyWhenEveryCriterionRated() {
+        val partial = id.albahjah.hris.data.EmonevDraft("p1", scores = mapOf("a" to mapOf("c1" to 5, "c2" to 4), "b" to mapOf("c1" to 3)))
+        assertEquals(1, id.albahjah.hris.ui.emonevDoneCount(current, partial))
+        assertFalse(id.albahjah.hris.ui.emonevRateeDone(current, partial, "b"))
+        val full = partial.copy(scores = partial.scores + ("b" to mapOf("c1" to 3, "c2" to 2)), comments = mapOf("a" to "  Rajin  "))
+        assertEquals(2, id.albahjah.hris.ui.emonevDoneCount(current, full))
+        val body = id.albahjah.hris.ui.emonevSubmitBody(current, full)
+        assertEquals("p1", body.periodId)
+        assertEquals(mapOf("c1" to 5, "c2" to 4), body.ratings.first { it.employeeId == "a" }.scores)
+        assertEquals("Rajin", body.ratings.first { it.employeeId == "a" }.comment)
+        assertEquals("", body.ratings.first { it.employeeId == "b" }.comment)
+    }
+
+    @Test
+    fun decodesNullCurrentAndHiddenResult() {
+        val none = id.albahjah.hris.data.apiJson.decodeFromString(
+            id.albahjah.hris.data.DataResponse.serializer(id.albahjah.hris.data.EmonevCurrent.serializer().nullable),
+            "{\"data\":null}",
+        )
+        assertEquals(null, none.data)
+        val hidden = id.albahjah.hris.data.apiJson.decodeFromString(
+            id.albahjah.hris.data.EmonevMyResult.serializer(),
+            "{\"period\":{\"id\":\"p\",\"title\":\"T\",\"description\":\"\",\"starts_on\":\"2026-12-01\",\"ends_on\":\"2026-12-10\",\"status\":\"closed\",\"opened_at\":null,\"closed_at\":null,\"rater_count\":0,\"submitted_count\":0,\"criteria\":[]},\"employee_id\":\"e\",\"rater_count\":2,\"hidden\":true,\"overall\":null,\"scores\":[],\"comments\":[]}",
+        )
+        assertTrue(hidden.hidden)
+        assertEquals(null, hidden.overall)
+        assertEquals("4,33", id.albahjah.hris.ui.emonevAverage(4.333))
     }
 }

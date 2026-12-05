@@ -6778,6 +6778,445 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/emonev/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * E-monev yang harus diisi
+         * @description Permission `emonev:respond` (D80). `data` null bila tidak ada e-monev terbuka yang perlu diisi. Tetap terbuka saat aplikasi dikunci `EMONEV_REQUIRED`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["EmonevCurrent"] | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/emonev/current/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kirim e-monev
+         * @description Permission `emonev:respond`. Sekali kirim untuk SEMUA rekan yang ditugaskan; setiap aspek wajib 1-5, komentar opsional paling banyak 500 karakter. Nilai disimpan sebagai agregat tanpa identitas penilai dan komentar tanpa nama. 409 `EMONEV_NOT_OPEN` bila tidak ada periode terbuka, 409 `EMONEV_ALREADY_SUBMITTED` bila sudah terkirim. Diaudit `emonev.submitted` tanpa nilai.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EmonevSubmit"];
+                };
+            };
+            responses: {
+                /** @description Terkirim */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["ValidationFailed"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/emonev/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hasil e-monev diri sendiri
+         * @description Permission `emonev:result_read`. Hanya periode yang sudah ditutup. Rata-rata per aspek dan komentar tanpa nama; disembunyikan (`hidden`) bila penilai kurang dari 3.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["EmonevMyResult"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/emonev/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daftar periode e-monev
+         * @description Permission `emonev:manage` (D80). `criteria` kosong di daftar.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["EmonevPeriod"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Buat periode e-monev
+         * @description Permission `emonev:manage`. Dibuat sebagai draft beserta 1-20 aspek. Diaudit `emonev.period_created`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EmonevPeriodInput"];
+                };
+            };
+            responses: {
+                201: components["responses"]["EmonevPeriodOne"];
+                400: components["responses"]["ValidationFailed"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/emonev/periods/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Detail periode e-monev
+         * @description Permission `emonev:manage`. Memuat aspek dan jumlah penilai yang sudah mengisi.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["EmonevPeriodOne"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Hapus periode e-monev draft
+         * @description Permission `emonev:manage`. Hanya saat draft; selain itu 409 `PERIOD_LOCKED`. Diaudit `emonev.period_updated`.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dihapus */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Ubah periode e-monev
+         * @description Permission `emonev:manage`. Hanya saat draft (selain itu 409 `PERIOD_LOCKED`); aspek diganti seluruhnya. Diaudit `emonev.period_updated`.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EmonevPeriodInput"];
+                };
+            };
+            responses: {
+                200: components["responses"]["EmonevPeriodOne"];
+                400: components["responses"]["ValidationFailed"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/v1/admin/emonev/periods/{id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Buka e-monev
+         * @description Permission `emonev:manage`. Membentuk pasangan penilai dari susunan organisasi saat ini (rekan satu subdiv; kadiv dengan anggota divisinya). Sejak dibuka, fitur aplikasi selain e-monev dan presensi dikunci `EMONEV_REQUIRED` bagi Pejuang yang belum mengisi. Hanya satu periode terbuka (409 `PERIOD_LOCKED`). Diaudit `emonev.opened`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["EmonevPeriodOne"];
+                400: components["responses"]["ValidationFailed"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/emonev/periods/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tutup e-monev
+         * @description Permission `emonev:manage`. Kunci aplikasi terlepas dan hasil bisa dilihat. Diaudit `emonev.closed`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["EmonevPeriodOne"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/emonev/periods/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Progres pengisian e-monev
+         * @description Permission `emonev:manage`. Setiap penilai dan apakah sudah mengisi; yang belum mengisi di atas. Tidak memuat nilai.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["EmonevProgressRow"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/emonev/periods/{id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Hasil e-monev per Pejuang
+         * @description Permission `emonev:manage`. Hanya setelah ditutup (409 `PERIOD_LOCKED`). Rata-rata per aspek dan komentar tanpa nama penilai; disembunyikan bila penilai kurang dari 3.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["EmonevResult"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/employees/{id}/payroll-components": {
         parameters: {
             query?: never;
@@ -6879,12 +7318,12 @@ export interface components {
          * @description Registry MASTER.md §7.4
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_TOKEN_INVALID" | "AUTH_MFA_REQUIRED" | "AUTH_MFA_INVALID" | "FORBIDDEN_ROLE" | "CSRF_INVALID" | "PASSWORD_CHANGE_REQUIRED" | "MFA_SETUP_REQUIRED" | "DEVICE_NOT_REGISTERED" | "DEVICE_PENDING_APPROVAL" | "DEVICE_REVOKED" | "APPROVAL_NOT_YOUR_TURN" | "APPROVAL_SELF_FORBIDDEN" | "MAKER_CHECKER_VIOLATION" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "ALREADY_CLOCKED_IN" | "ALREADY_CLOCKED_OUT" | "SHIFT_NOT_ASSIGNED" | "NOT_CLOCKED_IN" | "REQUEST_NOT_PENDING" | "PERIOD_LOCKED" | "PAYROLL_NOT_READY" | "DUPLICATE_REQUEST" | "CONFLICT_DUPLICATE" | "CONFLICT_HAS_DEPENDENTS" | "CONFLICT_SELF_ACTION" | "MFA_ALREADY_ENABLED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "GEOFENCE_OUT" | "FACE_NOT_ENROLLED" | "FACE_MISMATCH" | "LIVENESS_FAILED" | "FACE_NOT_DETECTED" | "FACE_SERVICE_UNAVAILABLE" | "STORAGE_UNAVAILABLE" | "STORAGE_DESTINATION_LOCKED" | "STORAGE_TEST_FAILED" | "STORAGE_NOT_ACTIVE" | "STORAGE_SOURCE_MISSING" | "STORAGE_SYNC_BUSY" | "STORAGE_SYNC_FAILED" | "FILE_UNSAFE" | "FILE_SCAN_UNAVAILABLE" | "SMTP_TEST_FAILED" | "RESET_TOKEN_INVALID" | "RESET_CODE_INVALID" | "FACE_RESET_UNAVAILABLE" | "DEVICE_SELF_VERIFY_UNAVAILABLE" | "VERIFY_BLOCKED" | "EMAIL_CHANGE_INVALID" | "ACCOUNT_CHANGE_NOT_ALLOWED" | "CHALLENGE_EXPIRED" | "ATTENDANCE_BLOCKED" | "LEAVE_ACTIVE" | "READ_TOO_SOON" | "AUTH_ACCOUNT_LOCKED" | "APP_UPDATE_REQUIRED" | "RATE_LIMITED" | "API_ACCESS_DENIED" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_FAILED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_TOKEN_INVALID" | "AUTH_MFA_REQUIRED" | "AUTH_MFA_INVALID" | "FORBIDDEN_ROLE" | "CSRF_INVALID" | "PASSWORD_CHANGE_REQUIRED" | "MFA_SETUP_REQUIRED" | "DEVICE_NOT_REGISTERED" | "DEVICE_PENDING_APPROVAL" | "DEVICE_REVOKED" | "APPROVAL_NOT_YOUR_TURN" | "APPROVAL_SELF_FORBIDDEN" | "MAKER_CHECKER_VIOLATION" | "EMONEV_REQUIRED" | "EMONEV_NOT_OPEN" | "EMONEV_ALREADY_SUBMITTED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "ALREADY_CLOCKED_IN" | "ALREADY_CLOCKED_OUT" | "SHIFT_NOT_ASSIGNED" | "NOT_CLOCKED_IN" | "REQUEST_NOT_PENDING" | "PERIOD_LOCKED" | "PAYROLL_NOT_READY" | "DUPLICATE_REQUEST" | "CONFLICT_DUPLICATE" | "CONFLICT_HAS_DEPENDENTS" | "CONFLICT_SELF_ACTION" | "MFA_ALREADY_ENABLED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "GEOFENCE_OUT" | "FACE_NOT_ENROLLED" | "FACE_MISMATCH" | "LIVENESS_FAILED" | "FACE_NOT_DETECTED" | "FACE_SERVICE_UNAVAILABLE" | "STORAGE_UNAVAILABLE" | "STORAGE_DESTINATION_LOCKED" | "STORAGE_TEST_FAILED" | "STORAGE_NOT_ACTIVE" | "STORAGE_SOURCE_MISSING" | "STORAGE_SYNC_BUSY" | "STORAGE_SYNC_FAILED" | "FILE_UNSAFE" | "FILE_SCAN_UNAVAILABLE" | "SMTP_TEST_FAILED" | "RESET_TOKEN_INVALID" | "RESET_CODE_INVALID" | "FACE_RESET_UNAVAILABLE" | "DEVICE_SELF_VERIFY_UNAVAILABLE" | "VERIFY_BLOCKED" | "EMAIL_CHANGE_INVALID" | "ACCOUNT_CHANGE_NOT_ALLOWED" | "CHALLENGE_EXPIRED" | "ATTENDANCE_BLOCKED" | "LEAVE_ACTIVE" | "READ_TOO_SOON" | "AUTH_ACCOUNT_LOCKED" | "APP_UPDATE_REQUIRED" | "RATE_LIMITED" | "API_ACCESS_DENIED" | "INTERNAL_ERROR";
         /**
          * @description Matriks MASTER.md §3.2
          * @enum {string}
          */
-        Permission: "profile:read" | "profile:update" | "org:read" | "org:write" | "employee:read" | "employee:write" | "user:manage" | "user:reset" | "device:register" | "device:review" | "face:enroll" | "face:reset" | "attendance:clock" | "attendance:read" | "attendance:review" | "attendance:report" | "location:manage" | "shift:manage" | "leave:create" | "cash_advance:create" | "transfer:create" | "leave:read" | "cash_advance:read" | "transfer:read" | "approval:act" | "payslip:read" | "payroll:manage" | "payroll:finalize" | "warning:read" | "warning:manage" | "announcement:read" | "announcement:manage" | "dashboard:read" | "approval_flow:manage" | "audit:read" | "settings:manage" | "account:manage";
+        Permission: "profile:read" | "profile:update" | "org:read" | "org:write" | "employee:read" | "employee:write" | "user:manage" | "user:reset" | "device:register" | "device:review" | "face:enroll" | "face:reset" | "attendance:clock" | "attendance:read" | "attendance:review" | "attendance:report" | "location:manage" | "shift:manage" | "leave:create" | "cash_advance:create" | "transfer:create" | "leave:read" | "cash_advance:read" | "transfer:read" | "approval:act" | "payslip:read" | "payroll:manage" | "payroll:finalize" | "warning:read" | "warning:manage" | "announcement:read" | "announcement:manage" | "dashboard:read" | "approval_flow:manage" | "audit:read" | "settings:manage" | "account:manage" | "emonev:respond" | "emonev:result_read" | "emonev:manage";
         /** @enum {string} */
         EmployeeStatus: "active" | "inactive";
         /** @enum {string} */
@@ -6992,6 +7431,8 @@ export interface components {
             photo_updated_at: string | null;
             /** @description Email baru yang menunggu konfirmasi lewat tautan di email itu (D59); null bila tidak ada. */
             pending_email: string | null;
+            /** @description Ada e-monev terbuka yang belum diisi; Beranda menampilkan kartu e-monev dan fitur selain e-monev dan presensi dikunci `EMONEV_REQUIRED` (D80). */
+            emonev_pending: boolean;
         };
         MeUpdate: {
             /** @description Nomor WA, contoh 081234567890; disimpan sebagai 62… */
@@ -8319,6 +8760,118 @@ export interface components {
         };
         /** @enum {string} */
         PayrollStatus: "draft" | "pending_approval" | "final" | "paid";
+        /** @enum {string} */
+        EmonevStatus: "draft" | "open" | "closed";
+        EmonevCriterion: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+        };
+        EmonevPeriod: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            description: string;
+            /** Format: date */
+            starts_on: string;
+            /**
+             * Format: date
+             * @description Tenggat pengisian (informasi)
+             */
+            ends_on: string;
+            status: components["schemas"]["EmonevStatus"];
+            /** Format: date-time */
+            opened_at: string | null;
+            /** Format: date-time */
+            closed_at: string | null;
+            /** @description Jumlah penilai sejak dibuka */
+            rater_count: number;
+            submitted_count: number;
+            criteria: components["schemas"]["EmonevCriterion"][];
+        };
+        EmonevPeriodInput: {
+            title: string;
+            description?: string;
+            /** Format: date */
+            starts_on: string;
+            /** Format: date */
+            ends_on: string;
+            criteria: {
+                name: string;
+                description?: string;
+            }[];
+        };
+        EmonevProgressRow: {
+            /** Format: uuid */
+            employee_id: string;
+            full_name: string;
+            nip: string;
+            division_name: string;
+            subdivision_name: string;
+            submitted: boolean;
+        };
+        EmonevScore: {
+            /** Format: uuid */
+            criterion_id: string;
+            name: string;
+            /** @description Rata-rata 1-5 */
+            average: number;
+        };
+        EmonevResult: {
+            /** Format: uuid */
+            employee_id: string;
+            full_name?: string;
+            nip?: string;
+            division_name?: string;
+            subdivision_name?: string;
+            rater_count: number;
+            /** @description true bila penilai kurang dari 3; nilai dan komentar dikosongkan */
+            hidden: boolean;
+            overall: number | null;
+            scores: components["schemas"]["EmonevScore"][];
+            /** @description Komentar tanpa nama penilai, diurutkan menurut isi */
+            comments: string[];
+        };
+        /** @description Hasil sendiri untuk satu periode yang sudah ditutup */
+        EmonevMyResult: {
+            period: components["schemas"]["EmonevPeriod"];
+            /** Format: uuid */
+            employee_id: string;
+            rater_count: number;
+            /** @description true bila penilai kurang dari 3; nilai dan komentar dikosongkan */
+            hidden: boolean;
+            overall: number | null;
+            scores: components["schemas"]["EmonevScore"][];
+            comments: string[];
+        };
+        EmonevRatee: {
+            /** Format: uuid */
+            employee_id: string;
+            full_name: string;
+            nip: string;
+            position: string | null;
+            subdivision_name: string;
+        };
+        EmonevCurrent: {
+            period: components["schemas"]["EmonevPeriod"];
+            ratees: components["schemas"]["EmonevRatee"][];
+            submitted: boolean;
+        };
+        EmonevSubmit: {
+            /** Format: uuid */
+            period_id?: string;
+            ratings: components["schemas"]["EmonevRating"][];
+        };
+        EmonevRating: {
+            /** Format: uuid */
+            employee_id: string;
+            /** @description ID aspek -> nilai 1-5; semua aspek wajib */
+            scores: {
+                [key: string]: number;
+            };
+            comment?: string;
+        };
         PayrollPeriod: {
             /** Format: uuid */
             id: string;
@@ -8524,6 +9077,17 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Periode e-monev */
+        EmonevPeriodOne: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    data: components["schemas"]["EmonevPeriod"];
+                };
             };
         };
         /** @description Detail periode */

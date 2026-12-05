@@ -30,6 +30,8 @@ type Principal struct {
 	// hanya benar bila kata sandi awal sudah lewat masa tenggang (D77).
 	MustChangePassword bool
 	MFASetupRequired   bool
+	// EmonevPending: sesi aplikasi yang belum mengisi e-monev terbuka; fitur selain e-monev dikunci (D80).
+	EmonevPending bool
 }
 
 type principalKey struct{}
@@ -55,6 +57,8 @@ type SessionState struct {
 	Client             string
 	DeviceID           uuid.NullUUID
 	DeviceActive       bool
+	// EmonevPending hanya diisi untuk sesi aplikasi (D80).
+	EmonevPending bool
 }
 
 // SessionChecker memeriksa sesi; sesi dicabut = token langsung mati.
@@ -91,6 +95,7 @@ func AuthenticateMobile(signer *TokenSigner, active SessionChecker) func(http.Ha
 			}
 			p.DeviceID = deviceID
 			p.MustChangePassword, p.MFASetupRequired = state.MustChangePassword, state.MFASetupRequired
+			p.EmonevPending = state.EmonevPending
 			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
 		})
 	}
@@ -177,6 +182,11 @@ func Require(keys ...string) func(http.Handler) http.Handler {
 				httpx.WriteError(w, r, httpx.NewError(http.StatusForbidden, "MFA_SETUP_REQUIRED", "Aktifkan verifikasi dua langkah terlebih dahulu."))
 				return
 			}
+			// E-monev yang terbuka wajib diisi dulu; hanya e-monev dan presensi yang tetap terbuka (D80).
+			if p.EmonevPending && !emonevRoute(keys) {
+				httpx.WriteError(w, r, httpx.NewError(http.StatusForbidden, "EMONEV_REQUIRED", "Silakan isi e-monev terlebih dahulu."))
+				return
+			}
 			for _, key := range keys {
 				if !permission.Allows(p.Role, key) {
 					httpx.WriteError(w, r, httpx.ErrForbidden())
@@ -186,4 +196,28 @@ func Require(keys ...string) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// emonevOpen adalah izin yang rutenya tetap terbuka saat e-monev wajib diisi: e-monev sendiri, dan
+// presensi beserta syaratnya (wajah, perangkat) agar Pejuang tidak terlambat atau lupa pulang (D80).
+var emonevOpen = map[string]bool{
+	permission.EmonevRespond:    true,
+	permission.EmonevResultRead: true,
+	permission.AttendanceClock:  true,
+	permission.AttendanceRead:   true,
+	permission.FaceEnroll:       true,
+	permission.DeviceRegister:   true,
+}
+
+// emonevRoute: rute yang hanya meminta izin di emonevOpen tetap terbuka saat e-monev wajib diisi.
+func emonevRoute(keys []string) bool {
+	if len(keys) == 0 {
+		return false
+	}
+	for _, k := range keys {
+		if !emonevOpen[k] {
+			return false
+		}
+	}
+	return true
 }

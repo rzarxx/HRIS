@@ -30,6 +30,7 @@ tags:
   - name: Dashboard
   - name: Laporan
   - name: Payroll
+  - name: E-monev
   - name: Slip
     description: Slip ubar dan notifikasi milik sendiri (D68)
   - name: Pengajuan
@@ -3254,6 +3255,179 @@ paths:
                 properties:
                   data: { $ref: "#/components/schemas/PayrollSettings" }
         "400": { $ref: "#/components/responses/ValidationFailed" }
+  /v1/emonev/current:
+    get:
+      tags: [E-monev]
+      summary: E-monev yang harus diisi
+      description: "Permission `emonev:respond` (D80). `data` null bila tidak ada e-monev terbuka yang perlu diisi. Tetap terbuka saat aplikasi dikunci `EMONEV_REQUIRED`."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf: [{ $ref: "#/components/schemas/EmonevCurrent" }]
+                    nullable: true
+  /v1/emonev/current/submit:
+    post:
+      tags: [E-monev]
+      summary: Kirim e-monev
+      description: "Permission `emonev:respond`. Sekali kirim untuk SEMUA rekan yang ditugaskan; setiap aspek wajib 1-5, komentar opsional paling banyak 500 karakter. Nilai disimpan sebagai agregat tanpa identitas penilai dan komentar tanpa nama. 409 `EMONEV_NOT_OPEN` bila tidak ada periode terbuka, 409 `EMONEV_ALREADY_SUBMITTED` bila sudah terkirim. Diaudit `emonev.submitted` tanpa nilai."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmonevSubmit" }
+      responses:
+        "204": { description: Terkirim }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "409": { $ref: "#/components/responses/Error" }
+  /v1/emonev/results:
+    get:
+      tags: [E-monev]
+      summary: Hasil e-monev diri sendiri
+      description: "Permission `emonev:result_read`. Hanya periode yang sudah ditutup. Rata-rata per aspek dan komentar tanpa nama; disembunyikan (`hidden`) bila penilai kurang dari 3."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/EmonevMyResult" }
+  /v1/admin/emonev/periods:
+    get:
+      tags: [E-monev]
+      summary: Daftar periode e-monev
+      description: "Permission `emonev:manage` (D80). `criteria` kosong di daftar."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/EmonevPeriod" }
+    post:
+      tags: [E-monev]
+      summary: Buat periode e-monev
+      description: "Permission `emonev:manage`. Dibuat sebagai draft beserta 1-20 aspek. Diaudit `emonev.period_created`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmonevPeriodInput" }
+      responses:
+        "201": { $ref: "#/components/responses/EmonevPeriodOne" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+  /v1/admin/emonev/periods/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [E-monev]
+      summary: Detail periode e-monev
+      description: "Permission `emonev:manage`. Memuat aspek dan jumlah penilai yang sudah mengisi."
+      responses:
+        "200": { $ref: "#/components/responses/EmonevPeriodOne" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [E-monev]
+      summary: Ubah periode e-monev
+      description: "Permission `emonev:manage`. Hanya saat draft (selain itu 409 `PERIOD_LOCKED`); aspek diganti seluruhnya. Diaudit `emonev.period_updated`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmonevPeriodInput" }
+      responses:
+        "200": { $ref: "#/components/responses/EmonevPeriodOne" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [E-monev]
+      summary: Hapus periode e-monev draft
+      description: "Permission `emonev:manage`. Hanya saat draft; selain itu 409 `PERIOD_LOCKED`. Diaudit `emonev.period_updated`."
+      responses:
+        "204": { description: Dihapus }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /v1/admin/emonev/periods/{id}/open:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [E-monev]
+      summary: Buka e-monev
+      description: "Permission `emonev:manage`. Membentuk pasangan penilai dari susunan organisasi saat ini (rekan satu subdiv; kadiv dengan anggota divisinya). Sejak dibuka, fitur aplikasi selain e-monev dan presensi dikunci `EMONEV_REQUIRED` bagi Pejuang yang belum mengisi. Hanya satu periode terbuka (409 `PERIOD_LOCKED`). Diaudit `emonev.opened`."
+      responses:
+        "200": { $ref: "#/components/responses/EmonevPeriodOne" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /v1/admin/emonev/periods/{id}/close:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [E-monev]
+      summary: Tutup e-monev
+      description: "Permission `emonev:manage`. Kunci aplikasi terlepas dan hasil bisa dilihat. Diaudit `emonev.closed`."
+      responses:
+        "200": { $ref: "#/components/responses/EmonevPeriodOne" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /v1/admin/emonev/periods/{id}/progress:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [E-monev]
+      summary: Progres pengisian e-monev
+      description: "Permission `emonev:manage`. Setiap penilai dan apakah sudah mengisi; yang belum mengisi di atas. Tidak memuat nilai."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/EmonevProgressRow" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/admin/emonev/periods/{id}/results:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [E-monev]
+      summary: Hasil e-monev per Pejuang
+      description: "Permission `emonev:manage`. Hanya setelah ditutup (409 `PERIOD_LOCKED`). Rata-rata per aspek dan komentar tanpa nama penilai; disembunyikan bila penilai kurang dari 3."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/EmonevResult" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /v1/admin/employees/{id}/payroll-components:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -3356,6 +3530,15 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
+    EmonevPeriodOne:
+      description: Periode e-monev
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: "#/components/schemas/EmonevPeriod" }
     PayrollPeriodDetail:
       description: Detail periode
       content:
@@ -3413,6 +3596,9 @@ components:
         - APPROVAL_NOT_YOUR_TURN
         - APPROVAL_SELF_FORBIDDEN
         - MAKER_CHECKER_VIOLATION
+        - EMONEV_REQUIRED
+        - EMONEV_NOT_OPEN
+        - EMONEV_ALREADY_SUBMITTED
         - NOT_FOUND
         - METHOD_NOT_ALLOWED
         - ALREADY_CLOCKED_IN
@@ -3502,6 +3688,9 @@ components:
         - "audit:read"
         - "settings:manage"
         - "account:manage"
+        - "emonev:respond"
+        - "emonev:result_read"
+        - "emonev:manage"
     EmployeeStatus:
       type: string
       enum: [active, inactive]
@@ -3566,7 +3755,7 @@ components:
     Me:
       type: object
       required:
-        [user_id, employee_id, role, full_name, nip, email, phone, position, subdivision, division, permissions, must_change_password, password_change_required, password_change_due_at, mfa_enabled, mfa_required, face_enrolled, has_photo, photo_updated_at, pending_email]
+        [user_id, employee_id, role, full_name, nip, email, phone, position, subdivision, division, permissions, must_change_password, password_change_required, password_change_due_at, mfa_enabled, mfa_required, face_enrolled, has_photo, photo_updated_at, pending_email, emonev_pending]
       properties:
         user_id: { type: string, format: uuid }
         employee_id: { type: string, format: uuid }
@@ -3602,6 +3791,9 @@ components:
           type: string
           nullable: true
           description: Email baru yang menunggu konfirmasi lewat tautan di email itu (D59); null bila tidak ada.
+        emonev_pending:
+          type: boolean
+          description: Ada e-monev terbuka yang belum diisi; Beranda menampilkan kartu e-monev dan fitur selain e-monev dan presensi dikunci `EMONEV_REQUIRED` (D80).
     MeUpdate:
       type: object
       properties:
@@ -4913,6 +5105,139 @@ components:
     PayrollStatus:
       type: string
       enum: [draft, pending_approval, final, paid]
+    EmonevStatus:
+      type: string
+      enum: [draft, open, closed]
+    EmonevCriterion:
+      type: object
+      required: [id, name, description]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+    EmonevPeriod:
+      type: object
+      required: [id, title, description, starts_on, ends_on, status, opened_at, closed_at, rater_count, submitted_count, criteria]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        starts_on: { type: string, format: date }
+        ends_on: { type: string, format: date, description: Tenggat pengisian (informasi) }
+        status: { $ref: "#/components/schemas/EmonevStatus" }
+        opened_at: { type: string, format: date-time, nullable: true }
+        closed_at: { type: string, format: date-time, nullable: true }
+        rater_count: { type: integer, description: Jumlah penilai sejak dibuka }
+        submitted_count: { type: integer }
+        criteria:
+          type: array
+          items: { $ref: "#/components/schemas/EmonevCriterion" }
+    EmonevPeriodInput:
+      type: object
+      required: [title, starts_on, ends_on, criteria]
+      properties:
+        title: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 1000 }
+        starts_on: { type: string, format: date }
+        ends_on: { type: string, format: date }
+        criteria:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string, maxLength: 120 }
+              description: { type: string, maxLength: 500 }
+    EmonevProgressRow:
+      type: object
+      required: [employee_id, full_name, nip, division_name, subdivision_name, submitted]
+      properties:
+        employee_id: { type: string, format: uuid }
+        full_name: { type: string }
+        nip: { type: string }
+        division_name: { type: string }
+        subdivision_name: { type: string }
+        submitted: { type: boolean }
+    EmonevScore:
+      type: object
+      required: [criterion_id, name, average]
+      properties:
+        criterion_id: { type: string, format: uuid }
+        name: { type: string }
+        average: { type: number, description: Rata-rata 1-5, dua desimal }
+    EmonevResult:
+      type: object
+      required: [employee_id, rater_count, hidden, overall, scores, comments]
+      properties:
+        employee_id: { type: string, format: uuid }
+        full_name: { type: string }
+        nip: { type: string }
+        division_name: { type: string }
+        subdivision_name: { type: string }
+        rater_count: { type: integer }
+        hidden: { type: boolean, description: "true bila penilai kurang dari 3; nilai dan komentar dikosongkan" }
+        overall: { type: number, nullable: true }
+        scores:
+          type: array
+          items: { $ref: "#/components/schemas/EmonevScore" }
+        comments:
+          type: array
+          items: { type: string }
+          description: Komentar tanpa nama penilai, diurutkan menurut isi
+    EmonevMyResult:
+      type: object
+      description: Hasil sendiri untuk satu periode yang sudah ditutup
+      required: [period, employee_id, rater_count, hidden, overall, scores, comments]
+      properties:
+        period: { $ref: "#/components/schemas/EmonevPeriod" }
+        employee_id: { type: string, format: uuid }
+        rater_count: { type: integer }
+        hidden: { type: boolean, description: "true bila penilai kurang dari 3; nilai dan komentar dikosongkan" }
+        overall: { type: number, nullable: true }
+        scores:
+          type: array
+          items: { $ref: "#/components/schemas/EmonevScore" }
+        comments:
+          type: array
+          items: { type: string }
+    EmonevRatee:
+      type: object
+      required: [employee_id, full_name, nip, position, subdivision_name]
+      properties:
+        employee_id: { type: string, format: uuid }
+        full_name: { type: string }
+        nip: { type: string }
+        position: { type: string, nullable: true }
+        subdivision_name: { type: string }
+    EmonevCurrent:
+      type: object
+      required: [period, ratees, submitted]
+      properties:
+        period: { $ref: "#/components/schemas/EmonevPeriod" }
+        ratees:
+          type: array
+          items: { $ref: "#/components/schemas/EmonevRatee" }
+        submitted: { type: boolean }
+    EmonevSubmit:
+      type: object
+      required: [ratings]
+      properties:
+        period_id: { type: string, format: uuid }
+        ratings:
+          type: array
+          items: { $ref: "#/components/schemas/EmonevRating" }
+    EmonevRating:
+      type: object
+      required: [employee_id, scores]
+      properties:
+        employee_id: { type: string, format: uuid }
+        scores:
+          type: object
+          additionalProperties: { type: integer, minimum: 1, maximum: 5 }
+          description: ID aspek -> nilai 1-5; semua aspek wajib
+        comment: { type: string, maxLength: 500 }
     PayrollPeriod:
       type: object
       required: [id, year, month, start_date, end_date, status, employee_count, total_net, generated_at, submitted_at, finalized_at, paid_at, reject_note, can_finalize]

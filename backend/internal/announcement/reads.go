@@ -85,8 +85,12 @@ func (s *Service) Active(ctx context.Context, employeeID uuid.UUID) ([]Mine, err
 	if err != nil {
 		return nil, err
 	}
+	// Tanpa lampiran tetap dikirim [] (bukan null): aplikasi gagal membaca seluruh daftar bila
+	// attachments bernilai null, sehingga pengumuman baru tidak muncul.
 	for i := range out {
-		out[i].Attachments = files[ids[i]]
+		if f := files[ids[i]]; f != nil {
+			out[i].Attachments = f
+		}
 	}
 	return out, nil
 }

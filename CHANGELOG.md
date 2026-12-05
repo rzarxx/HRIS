@@ -7,6 +7,20 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
 ## Belum dirilis
 
 ### Ditambahkan
+- **E-monev 360 derajat yang rahasia (D80).** Menu baru **E-monev** di web untuk SDM:
+  - SDM membuat periode dengan 1-20 aspek penilaian, lalu membukanya. Pasangan penilai dibentuk dari susunan
+    organisasi saat dibuka: Pejuang menilai rekan satu subdiv, kadiv menilai semua anggota divisinya, dan anggota
+    menilai kadivnya.
+  - Penilaian skala 1-5 per aspek dengan komentar opsional, dikirim sekali untuk semua rekan.
+  - Sejak dibuka sampai Pejuang mengisi, fitur **aplikasi** selain presensi terkunci (`EMONEV_REQUIRED`). Absen
+    masuk dan pulang tetap bisa agar tidak terlambat. Beranda menampilkan kartu e-monev oranye sebagai slide pertama;
+    tab Pengajuan dan Slip membuka layar e-monev. Web admin tidak dikunci. `GET /v1/me` memuat `emonev_pending`.
+  - Nilai hanya disimpan sebagai rata-rata dan komentar tanpa nama penilai; SDM pun tidak bisa melihat siapa memberi
+    nilai berapa. Halaman periode menampilkan progres dan daftar yang belum mengisi.
+  - Hasil (rata-rata per aspek, rata-rata total, komentar) tampil setelah ditutup, dan disembunyikan bila penilainya
+    kurang dari 3.
+  - Endpoint baru: `/v1/admin/emonev/periods` (+ `/{id}`, `/open`, `/close`, `/progress`, `/results`),
+    `GET /v1/emonev/current`, `POST /v1/emonev/current/submit`, `GET /v1/emonev/results`. Migrasi `000030_emonev`.
 - **Pengumuman bisa ditampilkan lagi setelah diubah (D79).** Saat mengedit pengumuman yang sudah dibuka Pejuang,
   form web menampilkan pilihan **Tampilkan lagi ke semua Pejuang**. Bila aktif, status baca semua Pejuang direset
   sehingga pengumuman dan pop-up muncul lagi sebagai belum dibaca. Pilihan menyala otomatis bila judul, isi, atau
@@ -258,6 +272,9 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   (sekitar 4 detik untuk 1.000 baris). Kata sandi pilihan sendiri tetap memakai parameter penuh.
 
 ### Diperbaiki
+- **Pengumuman baru tidak muncul di aplikasi.** `GET /v1/announcements/active` mengirim `"attachments": null`
+  untuk pengumuman tanpa lampiran, sehingga aplikasi gagal membaca seluruh daftar dan tetap memakai daftar lama.
+  Kini selalu dikirim `[]`. Perbaikan di server, aplikasi tidak perlu diperbarui.
 - **Kode versi di kartu Versi aplikasi Android mengikuti rumus rilis.** 0.14.0 kini dihitung 14000
   (major·1.000.000 + minor·1.000 + patch), sama dengan versionCode aplikasi. Sebelumnya dihitung 1400 sehingga
   pemberitahuan versi baru dan versi minimum tidak akan berfungsi. Server kini menolak kode yang tidak cocok dengan
@@ -277,6 +294,9 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   hanya tersimpan saat reset kata sandi, sehingga kata sandi awal Pejuang baru tidak kedaluwarsa.
 
 ### Perhatian saat memperbarui
+- **E-monev (D80):** migrasi 000030 berjalan otomatis lewat `deploy.sh`. Aplikasi lama tidak punya layar e-monev,
+  sehingga semua fiturnya akan terkunci tanpa jalan keluar saat e-monev dibuka. Urutannya: terbitkan aplikasi yang
+  memuat layar e-monev, naikkan **versi minimum** di panel super admin ke versi itu, baru SDM membuka e-monev pertama.
 - **v0.17.1:** hanya server dan web: pilihan **Tampilkan lagi ke semua Pejuang** saat mengubah pengumuman (D79).
   Tidak ada migrasi dan pengaturan server baru; cukup jalankan `deploy.sh`. Aplikasi Android tidak berubah, jadi AAB
   0.17.1 yang dibuat otomatis dari tag tidak perlu diunggah ke Play dan versi terbaru di panel tetap 17000.

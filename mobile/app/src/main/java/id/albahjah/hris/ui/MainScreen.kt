@@ -76,7 +76,7 @@ import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 
 /** Halaman di atas tab yang dibuka dari Profil. */
-private enum class SubPage { PersonalData, Children, Password, FontSize }
+private enum class SubPage { PersonalData, Children, Password, FontSize, EmonevResults }
 
 /**
  * Kerangka aplikasi setelah masuk: memuat profil dan presensi sekali, lalu menampilkan lima tab
@@ -142,6 +142,8 @@ fun MainScreen(
 
     val offlineSince by repository.offlineSince.collectAsState()
     val appUpdate by repository.appUpdate.collectAsState()
+    val emonevRequired by repository.emonevRequired.collectAsState()
+    var emonevOpen by rememberSaveable { mutableStateOf(false) }
     val checkUpdate: () -> Unit = {
         scope.launch {
             val state = repository.checkAppVersion(force = true)
@@ -286,6 +288,19 @@ fun MainScreen(
         return
     }
 
+    // E-monev terbuka dan belum diisi (D80): Beranda dan presensi tetap jalan, kartu oranye menjadi slide
+    // pertama, dan tab Pengajuan/Slip terkunci. Status juga dipicu bila server menjawab EMONEV_REQUIRED.
+    val emonevPending = current.emonevPending || emonevRequired
+    if (emonevOpen) {
+        BackHandler { emonevOpen = false }
+        EmonevScreen(
+            repository,
+            onDone = { emonevOpen = false; me = current.copy(emonevPending = false); reload++ },
+            onBack = { emonevOpen = false },
+        )
+        return
+    }
+
     when (sub) {
         SubPage.PersonalData -> {
             BackHandler { sub = null }
@@ -300,6 +315,11 @@ fun MainScreen(
         SubPage.Password -> {
             BackHandler { sub = null }
             ChangePasswordScreen(repository, onBack = { sub = null }, onChanged = { sub = null; reload++ })
+            return
+        }
+        SubPage.EmonevResults -> {
+            BackHandler { sub = null }
+            EmonevResultsScreen(repository) { sub = null }
             return
         }
         SubPage.FontSize -> {
@@ -334,7 +354,7 @@ fun MainScreen(
     // meminta "Sudah baca"; yang sudah dibaca dan punya tanggal berakhir muncul lagi sekali sehari dengan
     // tombol Tutup saja sampai berakhir (D54).
     val today = now.toLocalDate().toString()
-    val popup = if (onSubPage || leaveForm || deciding != null || askLogout) null
+    val popup = if (onSubPage || leaveForm || deciding != null || askLogout || emonevPending) null
     else nextPopup(announcements.items, postponed, today, repository.prefs::popupClosedOn)
     Box(Modifier.fillMaxSize()) {
         val shownFile = viewing
@@ -426,6 +446,9 @@ fun MainScreen(
             fontSize = repository.prefs.fontSize,
             onMessage = notify,
             onFontSize = { sub = SubPage.FontSize },
+            onEmonevResults = { sub = SubPage.EmonevResults },
+            emonevPending = emonevPending,
+            onEmonev = { emonevOpen = true },
             requests = RequestsUi(
                 data = requests.data,
                 canApprove = canApprove,
@@ -554,6 +577,10 @@ fun MainTabs(
     footer: String? = null,
     fontSize: FontSize = FontSize.Normal,
     onFontSize: () -> Unit = {},
+    onEmonevResults: () -> Unit = {},
+    /** E-monev belum dikirim (D80): pengajuan dan slip terkunci. */
+    emonevPending: Boolean = false,
+    onEmonev: () -> Unit = {},
     onChildren: () -> Unit = {},
     offlineSince: Long? = null,
     update: AppVersion? = null,
@@ -647,14 +674,20 @@ fun MainTabs(
                         offlineSince = offlineSince,
                         update = update,
                         onUpdate = onUpdate,
+                        emonevPending = emonevPending,
+                        onEmonev = onEmonev,
                     )
                 }
                 MainTab.Attendance -> RefreshBox(refreshing && records != null, onRefresh, Modifier.fillMaxSize()) {
                     AttendanceContent(me, records, historyError, now, onCapture, onRetry = onRefresh)
                 }
-                MainTab.Requests -> RequestsContent(requests, now)
+                MainTab.Requests -> if (emonevPending) {
+                    EmonevLockedContent("Pengajuan", "Cuti, izin, dan pengajuan lain", onEmonev)
+                } else RequestsContent(requests, now)
                 MainTab.Payslip -> {
-                    if (payslips.enabled) {
+                    if (emonevPending && payslips.enabled) {
+                        EmonevLockedContent("Slip ubar", "Rincian ubar per periode", onEmonev)
+                    } else if (payslips.enabled) {
                         RefreshBox(payslips.loading && payslips.items != null, payslips.onRefresh, Modifier.fillMaxSize()) {
                             PayslipListContent(payslips.items, payslips.error, onOpen = payslips.onOpen, onRetry = payslips.onRefresh)
                         }
@@ -679,6 +712,7 @@ fun MainTabs(
                         onFontSize = onFontSize,
                         footer = footer,
                         onChildren = onChildren,
+                        onEmonevResults = onEmonevResults,
                         onMessage = onMessage,
                         onTour = onTour,
                     )

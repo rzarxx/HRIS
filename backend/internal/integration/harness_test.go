@@ -32,6 +32,7 @@ import (
 	"github.com/rzarxx/HRIS/backend/internal/dashboard"
 	"github.com/rzarxx/HRIS/backend/internal/device"
 	"github.com/rzarxx/HRIS/backend/internal/devsim"
+	"github.com/rzarxx/HRIS/backend/internal/emonev"
 	"github.com/rzarxx/HRIS/backend/internal/employee"
 	"github.com/rzarxx/HRIS/backend/internal/leave"
 	"github.com/rzarxx/HRIS/backend/internal/location"
@@ -294,6 +295,7 @@ func fresh(t *testing.T, opt options) *httptest.Server {
 		Attendance:   attendance.NewHandler(attendance.NewService(appPool, attendanceOpt).WithAccounts(authSvc)).WithLimiter(limiter),
 		Shift:        shift.NewHandler(shift.NewService(appPool)),
 		Payroll:      payroll.NewHandler(payrollSvc),
+		Emonev:       emonev.NewHandler(emonev.NewService(appPool)),
 		Approval:     approval.NewHandler(approvalSvc),
 		Leave:        leave.NewHandler(leaveSvc),
 		Signer:       signer,

@@ -307,9 +307,18 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
   hanya tersimpan saat reset kata sandi, sehingga kata sandi awal Pejuang baru tidak kedaluwarsa.
 
 ### Perhatian saat memperbarui
-- **E-monev (D80):** migrasi 000030 berjalan otomatis lewat `deploy.sh`. Aplikasi lama tidak punya layar e-monev,
-  sehingga semua fiturnya akan terkunci tanpa jalan keluar saat e-monev dibuka. Urutannya: terbitkan aplikasi yang
-  memuat layar e-monev, naikkan **versi minimum** di panel super admin ke versi itu, baru SDM membuka e-monev pertama.
+- **v0.18.0:** migrasi 000030 (e-monev) dan 000031 (role & akses) berjalan otomatis lewat `deploy.sh`. Tidak ada
+  pengaturan server baru.
+- **v0.18.0:** semua akun SDM yang sudah ada otomatis menjadi **Kepala SDM** (semua akses), jadi tidak ada yang
+  kehilangan akses. Setelah deploy, super admin memindahkan akun ke role yang sesuai lewat **Master Pejuang → Atur
+  role**, dan bila perlu menyesuaikan toggle di **Role & akses**. Langkah "Tim SDM" hanya sampai ke akun yang role-nya
+  memegang toggle **Putuskan cuti dan izin**, **Putuskan kasbon**, atau **Putuskan mutasi**.
+- **v0.18.0:** aplikasi Android 0.18.0 (versionCode 18000, dibuat otomatis dari tag `v0.18.0`) memuat layar
+  e-monev. Aplikasi lama tidak punya layar itu, sehingga Pengajuan dan Slip akan terkunci tanpa jalan keluar bila
+  e-monev dibuka. Urutannya: terbitkan AAB 0.18.0 di Play, isi versi terbaru 18000 di panel super admin, naikkan
+  **versi minimum** ke 18000, baru SDM membuka periode e-monev pertama.
+- **v0.18.0:** perbaikan pengumuman tanpa lampiran ada di server; pengumuman baru langsung muncul lagi di aplikasi
+  lama setelah `deploy.sh`.
 - **v0.17.1:** hanya server dan web: pilihan **Tampilkan lagi ke semua Pejuang** saat mengubah pengumuman (D79).
   Tidak ada migrasi dan pengaturan server baru; cukup jalankan `deploy.sh`. Aplikasi Android tidak berubah, jadi AAB
   0.17.1 yang dibuat otomatis dari tag tidak perlu diunggah ke Play dan versi terbaru di panel tetap 17000.

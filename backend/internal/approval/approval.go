@@ -250,7 +250,7 @@ func step(order int16, role store.UserRole, hasName bool, name string, status st
 // Pending mengembalikan langkah yang menunggu keputusan orang ini.
 func (s *Service) Pending(ctx context.Context, p auth.Principal) ([]Item, error) {
 	rows, err := s.q.ListPendingApprovals(ctx, store.ListPendingApprovalsParams{
-		EmployeeID: p.EmployeeID, IsSdm: p.Role == permission.RoleSDM,
+		EmployeeID: p.EmployeeID, SdmKinds: sdmKinds(p),
 	})
 	if err != nil {
 		return nil, err
@@ -293,12 +293,23 @@ func summaryOrEmpty(m map[string]any) map[string]any {
 	return m
 }
 
-// mayAct menjawab apakah orang ini approver langkah tersebut: orang yang ditugaskan, atau SDM untuk pool.
-func mayAct(p auth.Principal, assigned uuid.NullUUID) bool {
+// sdmKinds adalah jenis pengajuan yang langkah pool SDM-nya dipegang bagian orang ini (D81).
+func sdmKinds(p auth.Principal) []store.RequestKind {
+	kinds := permission.SdmKinds(p.Access())
+	out := make([]store.RequestKind, len(kinds))
+	for i, k := range kinds {
+		out[i] = store.RequestKind(k)
+	}
+	return out
+}
+
+// mayAct menjawab apakah orang ini approver langkah tersebut: orang yang ditugaskan, atau SDM dari bagian
+// yang memegang jenis pengajuan itu untuk langkah pool (D81).
+func mayAct(p auth.Principal, assigned uuid.NullUUID, kind store.RequestKind) bool {
 	if assigned.Valid {
 		return assigned.UUID == p.EmployeeID
 	}
-	return p.Role == permission.RoleSDM
+	return slices.Contains(sdmKinds(p), kind)
 }
 
 // Get mengembalikan satu langkah beserta timeline pengajuannya, hanya untuk approvernya.
@@ -310,7 +321,7 @@ func (s *Service) Get(ctx context.Context, p auth.Principal, id uuid.UUID) (Item
 	if err != nil {
 		return Item{}, err
 	}
-	if r.RequesterEmployeeID == p.EmployeeID || !mayAct(p, r.AssignedEmployeeID) {
+	if r.RequesterEmployeeID == p.EmployeeID || !mayAct(p, r.AssignedEmployeeID, r.RequestType) {
 		return Item{}, httpx.ErrNotFound()
 	}
 	item := Item{
@@ -386,7 +397,7 @@ func (s *Service) decide(ctx context.Context, p auth.Principal, ip *netip.Addr, 
 	if head.RequesterEmployeeID == p.EmployeeID {
 		return Item{}, httpx.NewError(http.StatusForbidden, "APPROVAL_SELF_FORBIDDEN", "Pengajuan Anda sendiri ditindaklanjuti oleh atasan atau SDM.")
 	}
-	if !mayAct(p, head.AssignedEmployeeID) {
+	if !mayAct(p, head.AssignedEmployeeID, head.RequestType) {
 		return Item{}, httpx.NewError(http.StatusForbidden, "APPROVAL_NOT_YOUR_TURN", "Langkah ini ditangani approver lain.")
 	}
 	kind, ok := s.kinds[head.RequestType]

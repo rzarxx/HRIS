@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CalendarRange, FileSpreadsheet, KeyRound, Lock, LockOpen, MapPin, Pencil, Plus, ScanFace, Search, ShieldX, ShieldCheck, ShieldOff, UserCog, UserX, Video, Wallet } from "lucide-react";
+import { BriefcaseBusiness, CalendarClock, CalendarRange, FileSpreadsheet, KeyRound, Lock, LockOpen, MapPin, Pencil, Plus, ScanFace, Search, ShieldX, ShieldCheck, ShieldOff, UserCog, UserX, Video, Wallet } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { BulkArrangementModal } from "@/components/employees/bulk-arrangement-modal";
@@ -12,6 +12,7 @@ import { FaceResetModal } from "@/components/employees/face-reset-modal";
 import { ImportModal } from "@/components/employees/import-modal";
 import { InitialPasswordModal } from "@/components/employees/initial-password-modal";
 import { RemoteFaceModal } from "@/components/employees/remote-face-modal";
+import { AccessRolesModal } from "@/components/employees/access-roles-modal";
 import { Button, IconButton } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
 import { Badge, Card, EmptyState, ErrorState, Loading, PageHeader } from "@/components/ui/layout";
@@ -19,6 +20,7 @@ import { ConfirmDialog } from "@/components/ui/modal";
 import { Pagination, Table, Td, Th } from "@/components/ui/table";
 import { api } from "@/lib/api-client";
 import { rupiah } from "@/lib/format";
+import { accessRolesLabel } from "@/lib/access-roles";
 import { useBranches, useDivisions, useEmployees, useMe, useSave, useSubdivisions } from "@/lib/hooks";
 import type { EmployeeListItem, InitialCredential, ItemResponse } from "@/lib/types";
 
@@ -44,7 +46,7 @@ function EmployeesView() {
   const canReset = permissions.includes("user:reset");
   const canFilterOrg = permissions.includes("org:write");
   const canResetFace = permissions.includes("face:reset");
-  // Komponen ubar per Pejuang khusus SDM (D66).
+  // Komponen ubar per Pejuang khusus SDM Finance (D66, D81).
   const canPayroll = permissions.includes("payroll:manage");
   const isSuperadmin = me.data?.role === "superadmin";
   // Peran SDM dan A2F wajib per akun hanya diatur super admin (D60).
@@ -109,11 +111,13 @@ function EmployeesView() {
     ({ userId, lock }: { userId: string; lock: boolean }) => api.post(`/admin/users/${userId}/${lock ? "lock" : "unlock"}`),
     { success: "Status akun diperbarui." },
   );
-  const [roleChange, setRoleChange] = useState<{ employee: EmployeeListItem; role: "sdm" | "pejuang" } | null>(null);
-  const setRole = useSave(
-    ({ userId, role }: { userId: string; role: "sdm" | "pejuang" }) => api.put(`/admin/users/${userId}/role`, { role }),
-    { success: "Peran diperbarui. Sesi orang itu dicabut agar peran baru langsung berlaku.", onDone: () => setRoleChange(null) },
-  );
+  // Menjadikan SDM dan mengatur role aksesnya lewat AccessRolesModal (D81); mengembalikan ke Pejuang lewat konfirmasi.
+  const [sections, setSections] = useState<EmployeeListItem | null>(null);
+  const [demoting, setDemoting] = useState<EmployeeListItem | null>(null);
+  const demote = useSave((userId: string) => api.put(`/admin/users/${userId}/role`, { role: "pejuang" }), {
+    success: "Peran diperbarui. Sesi orang itu dicabut agar peran baru langsung berlaku.",
+    onDone: () => setDemoting(null),
+  });
   const [mfaChange, setMfaChange] = useState<{ employee: EmployeeListItem; required: boolean } | null>(null);
   const setMfaPolicy = useSave(
     ({ userId, required }: { userId: string; required: boolean }) => api.put(`/admin/users/${userId}/mfa-policy`, { required }),
@@ -269,7 +273,7 @@ function EmployeesView() {
                       <div className="flex flex-col items-start gap-1">
                         {e.status === "active" ? <Badge tone="green">Aktif</Badge> : <Badge>Nonaktif</Badge>}
                         {e.account?.is_locked && <Badge tone="red">Terkunci</Badge>}
-                        {e.account?.role === "sdm" && <Badge tone="accent">SDM</Badge>}
+                        {e.account?.role === "sdm" && <Badge tone="accent">SDM · {accessRolesLabel(e.account.access_roles)}</Badge>}
                         {e.account?.role === "superadmin" && <Badge tone="accent">Super admin</Badge>}
                         {e.account?.role === "sdm" && !e.account.mfa_required && <Badge tone="amber">A2F opsional</Badge>}
                         {e.status === "active" && e.account?.is_active && !e.face_enrolled && <Badge tone="amber">Wajah belum terdaftar</Badge>}
@@ -327,9 +331,14 @@ function EmployeesView() {
                       {canManageAccounts && e.account && !isSelf(e) && e.status === "active" && (e.account.role === "pejuang" || e.account.role === "sdm") && (
                         <IconButton
                           label={e.account.role === "sdm" ? `Kembalikan ${e.full_name} ke Pejuang` : `Jadikan ${e.full_name} SDM`}
-                          onClick={() => setRoleChange({ employee: e, role: e.account!.role === "sdm" ? "pejuang" : "sdm" })}
+                          onClick={() => (e.account!.role === "sdm" ? setDemoting(e) : setSections(e))}
                         >
                           <UserCog className="size-4" />
+                        </IconButton>
+                      )}
+                      {canManageAccounts && e.account?.role === "sdm" && !isSelf(e) && e.status === "active" && (
+                        <IconButton label={`Atur role ${e.full_name}`} onClick={() => setSections(e)}>
+                          <BriefcaseBusiness className="size-4" />
                         </IconButton>
                       )}
                       {canManageAccounts && e.account?.role === "sdm" && !isSelf(e) && e.status === "active" && (
@@ -380,26 +389,21 @@ function EmployeesView() {
       {bulkOpen && <BulkArrangementModal onClose={() => setBulkOpen(false)} />}
       {importOpen && <ImportModal onClose={() => setImportOpen(false)} />}
 
-      {roleChange && (
+      {sections && <AccessRolesModal employee={sections} onClose={() => setSections(null)} />}
+
+      {demoting && (
         <ConfirmDialog
           open
-          title={roleChange.role === "sdm" ? "Jadikan SDM?" : "Kembalikan ke Pejuang?"}
+          title="Kembalikan ke Pejuang?"
           message={
-            roleChange.role === "sdm" ? (
-              <>
-                <span className="font-medium">{roleChange.employee.full_name}</span> mendapat akses SDM: data seluruh Pejuang, ubar, payroll, dan
-                persetujuan. Sesinya dicabut, dan saat masuk lagi wajib mengaktifkan A2F kecuali Anda menjadikannya opsional.
-              </>
-            ) : (
-              <>
-                Akses SDM <span className="font-medium">{roleChange.employee.full_name}</span> dicabut dan sesinya dikeluarkan.
-              </>
-            )
+            <>
+              Akses SDM <span className="font-medium">{demoting.full_name}</span> dicabut dan sesinya dikeluarkan.
+            </>
           }
-          confirmLabel={roleChange.role === "sdm" ? "Jadikan SDM" : "Kembalikan"}
-          loading={setRole.isPending}
-          onConfirm={() => setRole.mutate({ userId: roleChange.employee.account!.user_id, role: roleChange.role })}
-          onClose={() => setRoleChange(null)}
+          confirmLabel="Kembalikan"
+          loading={demote.isPending}
+          onConfirm={() => demote.mutate(demoting.account!.user_id)}
+          onClose={() => setDemoting(null)}
         />
       )}
 

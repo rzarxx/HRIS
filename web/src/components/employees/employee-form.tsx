@@ -102,8 +102,8 @@ export function EmployeeForm({
   const me = useMe();
   // Daftar Pejuang tidak memuat data anak, jadi detail dimuat saat mengubah.
   const detail = useEmployee(employee?.id ?? null);
-  // Ubar hanya urusan SDM; super admin tidak melihat atau mengubahnya (D34).
-  const managesSalary = me.data?.role === "sdm";
+  // Ubar hanya untuk role yang memegang salary:manage; super admin tidak melihat atau mengubahnya (D34, D81).
+  const managesSalary = me.data?.permissions.includes("salary:manage") ?? false;
   const multiBranch = (branches.data?.length ?? 0) > 1;
   const [form, setForm] = useState<FormState>(() => initial(employee));
   const [children, setChildren] = useState<ChildInput[] | null>(employee ? null : []);

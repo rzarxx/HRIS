@@ -198,7 +198,7 @@ func (s *Service) AttachmentFile(ctx context.Context, p auth.Principal, id, atta
 	if s.files == nil {
 		return store.AnnouncementAttachment{}, nil, errStorageUnavailable()
 	}
-	if !permission.Allows(p.Role, permission.AnnouncementManage) {
+	if !permission.Allows(p.Access(), permission.AnnouncementManage) {
 		if _, err := s.activeFor(ctx, s.q, p.EmployeeID, id, s.now()); err != nil {
 			return store.AnnouncementAttachment{}, nil, err
 		}

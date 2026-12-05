@@ -42,6 +42,10 @@ UPDATE sessions SET revoked_at = now(), revoke_reason = $2 WHERE id = $1 AND rev
 -- name: GetMe :one
 SELECT u.id AS user_id, u.employee_id, u.role, u.email, u.must_change_password, u.mfa_required,
        u.initial_password_expires_at,
+       EXISTS (SELECT 1 FROM user_access_roles ur JOIN access_roles r ON r.id = ur.role_id
+               WHERE ur.user_id = u.id AND r.is_full)::boolean AS access_full,
+       COALESCE((SELECT array_agg(DISTINCT p.permission_key ORDER BY p.permission_key) FROM user_access_roles ur
+                 JOIN access_role_permissions p ON p.role_id = ur.role_id WHERE ur.user_id = u.id), '{}')::text[] AS access_perms,
        (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        e.full_name, e.nip, e.position, e.phone, e.photo_updated_at, (e.photo_key IS NOT NULL)::boolean AS has_photo,
        s.id AS subdivision_id, s.name AS subdivision_name,
@@ -75,6 +79,10 @@ SELECT (s.revoked_at IS NULL AND s.absolute_expires_at > now() AND u.is_active):
        (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        u.mfa_required,
        u.role,
+       EXISTS (SELECT 1 FROM user_access_roles ur JOIN access_roles r ON r.id = ur.role_id
+               WHERE ur.user_id = u.id AND r.is_full)::boolean AS access_full,
+       COALESCE((SELECT array_agg(DISTINCT p.permission_key ORDER BY p.permission_key) FROM user_access_roles ur
+                 JOIN access_role_permissions p ON p.role_id = ur.role_id WHERE ur.user_id = u.id), '{}')::text[] AS access_perms,
        s.user_id, u.employee_id, s.client, s.device_id,
        (d.status IS NOT NULL AND d.status <> 'revoked')::boolean AS device_active,
        (m.enabled_at IS NOT NULL)::boolean AS mfa_enabled

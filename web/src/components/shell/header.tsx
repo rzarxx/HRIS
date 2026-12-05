@@ -8,6 +8,7 @@ import { api } from "@/lib/api-client";
 import { Avatar } from "@/components/avatar";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { useMe } from "@/lib/hooks";
+import { accessRolesLabel } from "@/lib/access-roles";
 
 const ROLE_LABEL = { sdm: "SDM",
   superadmin: "Super Admin", kadiv: "Kadiv", subdiv: "Subdiv", pejuang: "Pejuang" } as const;
@@ -78,7 +79,7 @@ export function Header({ onMenu }: { onMenu: () => void }) {
             <Avatar employeeId={me?.employee_id} name={me?.full_name} hasPhoto={me?.has_photo} version={me?.photo_updated_at} />
             <span className="hidden text-left leading-tight sm:block">
               <span className="block text-sm font-medium text-slate-800">{me?.full_name ?? "Memuat..."}</span>
-              <span className="block text-xs text-slate-500">{me ? ROLE_LABEL[me.role] : ""}</span>
+              <span className="block text-xs text-slate-500">{me ? (me.role === "sdm" ? accessRolesLabel(me.access_roles) : ROLE_LABEL[me.role]) : ""}</span>
             </span>
           </button>
           {open && (

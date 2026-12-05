@@ -21,6 +21,19 @@ Perubahan penting yang terlihat oleh Pejuang, SDM, atau pengelola server. Keputu
     kurang dari 3.
   - Endpoint baru: `/v1/admin/emonev/periods` (+ `/{id}`, `/open`, `/close`, `/progress`, `/results`),
     `GET /v1/emonev/current`, `POST /v1/emonev/current/submit`, `GET /v1/emonev/results`. Migrasi `000030_emonev`.
+- **Role & akses buatan super admin (D81).** Menu baru **Pengaturan → Role & akses** untuk super admin:
+  - Buat, ganti nama, dan hapus role, lalu nyalakan akses yang boleh dipakai lewat toggle (data Pejuang, presensi,
+    persetujuan, payroll, e-monev, dan lain-lain). Akses yang dibutuhkan ikut menyala otomatis.
+  - Role diberikan ke akun lewat **Jadikan SDM** atau **Atur role** di Master Pejuang; satu akun bisa memegang
+    beberapa role. Perubahan toggle langsung berlaku tanpa keluar.
+  - Isi awal: **Kepala SDM** (semua akses, terkunci), **Rekrutmen**, **Finance**, **Pembinaan/Monev**, dan
+    **Presensi & Cuti**. Semua akun SDM yang sudah ada otomatis menjadi Kepala SDM.
+  - Persetujuan "Tim SDM" mengikuti toggle **Putuskan cuti dan izin**, **Putuskan kasbon**, dan **Putuskan mutasi**,
+    termasuk notifikasinya.
+  - API: `/v1/admin/access-roles` (+ `/catalog`, `/{id}`), `PUT /v1/admin/users/{user_id}/access-roles`,
+    `access_role_ids` pada `PUT /v1/admin/users/{user_id}/role`, `access_roles` di `GET /v1/me` dan akun Pejuang,
+    izin baru `salary:manage` dan `approval:pool_*`. Daftar shift dan lokasi kantor kini dibaca dengan
+    `employee:write`. Migrasi `000031_access_roles`.
 - **Pengumuman bisa ditampilkan lagi setelah diubah (D79).** Saat mengedit pengumuman yang sudah dibuka Pejuang,
   form web menampilkan pilihan **Tampilkan lagi ke semua Pejuang**. Bila aktif, status baca semua Pejuang direset
   sehingga pengumuman dan pop-up muncul lagi sebagai belum dibaca. Pilihan menyala otomatis bila judul, isi, atau

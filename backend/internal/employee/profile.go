@@ -126,7 +126,7 @@ func validateChildren(children []Child, today time.Time, fields map[string]strin
 // seesChildren menjawab apakah pemanggil boleh melihat data anak Pejuang lain: hanya peran
 // yang membaca seluruh Pejuang (SDM dan super admin). Atasan tidak (D53).
 func seesChildren(p auth.Principal) bool {
-	return permission.ScopeOf(p.Role, permission.EmployeeRead) == permission.ScopeAll
+	return permission.ScopeOf(p.Access(), permission.EmployeeRead) == permission.ScopeAll
 }
 
 func presentChildren(rows []store.EmployeeChild) []Child {

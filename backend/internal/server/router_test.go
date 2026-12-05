@@ -22,6 +22,22 @@ const testWebOrigin = "http://localhost:3000"
 
 var allRoles = []string{permission.RolePejuang, permission.RoleSubdiv, permission.RoleKadiv, permission.RoleSDM, permission.RoleSuperadmin}
 
+// allAccesses: setiap peran, dengan akun admin web berrole penuh, tanpa role, dan beberapa toggle (D81).
+var allAccesses = func() []permission.Access {
+	out := []permission.Access{}
+	for _, role := range allRoles {
+		if role != permission.RoleSDM {
+			out = append(out, permission.Of(role))
+		}
+	}
+	return append(out,
+		permission.SDM(true),
+		permission.SDM(false),
+		permission.SDM(false, permission.EmployeeRead, permission.SalaryManage, permission.PayrollManage, permission.PayrollFinalize),
+		permission.SDM(false, permission.AttendanceRead, permission.AttendanceReview, permission.ApprovalAct, permission.ApprovalPoolLeave),
+	)
+}()
+
 func testRouter(t *testing.T, sessionActive bool) (http.Handler, *auth.TokenSigner, []Route) {
 	t.Helper()
 	return testRouterState(t, auth.SessionState{Active: sessionActive})
@@ -140,25 +156,25 @@ func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return body.Error.Code
 }
 
-// Matriks tiap role × tiap endpoint (MASTER.md §12.3).
+// Matriks tiap peran dan bagian SDM × tiap endpoint (MASTER.md §12.3, D81). Bagian SDM dibaca dari sesi.
 func TestPermissionMatrix(t *testing.T) {
-	h, signer, table := testRouter(t, true)
-	for _, route := range table {
-		for _, role := range allRoles {
+	for _, a := range allAccesses {
+		h, signer, table := testRouterState(t, auth.SessionState{Active: true, AccessFull: a.Full, AccessPerms: a.Perms})
+		for _, route := range table {
 			if route.Access == Public {
 				continue
 			}
 			allowed := true
 			for _, key := range route.Permissions {
-				allowed = allowed && permission.Allows(role, key)
+				allowed = allowed && permission.Allows(a, key)
 			}
-			rec := call(h, route.Method, route.Path, tokenFor(t, signer, role), "csrf-ok")
+			rec := call(h, route.Method, route.Path, tokenFor(t, signer, a.Role), "csrf-ok")
 			if allowed && rec.Code != http.StatusTeapot {
-				t.Errorf("%s %s sebagai %s: ingin lolos, dapat %d", route.Method, route.Path, role, rec.Code)
+				t.Errorf("%s %s sebagai %v: ingin lolos, dapat %d", route.Method, route.Path, a, rec.Code)
 			}
 			if !allowed {
 				if rec.Code != http.StatusForbidden || errorCode(t, rec) != "FORBIDDEN_ROLE" {
-					t.Errorf("%s %s sebagai %s: ingin 403 FORBIDDEN_ROLE, dapat %d", route.Method, route.Path, role, rec.Code)
+					t.Errorf("%s %s sebagai %v: ingin 403 FORBIDDEN_ROLE, dapat %d", route.Method, route.Path, a, rec.Code)
 				}
 			}
 		}

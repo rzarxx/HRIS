@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/rzarxx/HRIS/backend/internal/accessrole"
 	"github.com/rzarxx/HRIS/backend/internal/announcement"
 	"github.com/rzarxx/HRIS/backend/internal/approval"
 	"github.com/rzarxx/HRIS/backend/internal/attendance"
@@ -48,6 +49,7 @@ type Deps struct {
 	Leave        *leave.Handler
 	Payroll      *payroll.Handler
 	Emonev       *emonev.Handler
+	AccessRole   *accessrole.Handler
 	Signer       *auth.TokenSigner
 	SessionCheck auth.SessionChecker
 	Limiter      auth.Limiter
@@ -130,6 +132,13 @@ func routes(d Deps) []Route {
 		guarded(http.MethodPost, "/v1/admin/users/{user_id}/revoke-sessions", d.Auth.AdminRevokeSessions, permission.UserManage),
 		// Peran SDM dan A2F wajib per akun, hanya super admin (D60).
 		guarded(http.MethodPut, "/v1/admin/users/{user_id}/role", d.Auth.AdminSetRole, permission.AccountManage),
+		guarded(http.MethodPut, "/v1/admin/users/{user_id}/access-roles", d.Auth.AdminSetAccessRoles, permission.AccountManage),
+		// Role akses buatan super admin (D81).
+		guarded(http.MethodGet, "/v1/admin/access-roles", d.AccessRole.List, permission.AccountManage),
+		guarded(http.MethodPost, "/v1/admin/access-roles", d.AccessRole.Create, permission.AccountManage),
+		guarded(http.MethodGet, "/v1/admin/access-roles/catalog", d.AccessRole.Catalog, permission.AccountManage),
+		guarded(http.MethodPatch, "/v1/admin/access-roles/{id}", d.AccessRole.Update, permission.AccountManage),
+		guarded(http.MethodDelete, "/v1/admin/access-roles/{id}", d.AccessRole.Delete, permission.AccountManage),
 		guarded(http.MethodPut, "/v1/admin/users/{user_id}/mfa-policy", d.Auth.AdminSetMFAPolicy, permission.AccountManage),
 		// Reset A2F akun SDM atau super admin lain, misalnya HP authenticator hilang (D71).
 		guarded(http.MethodDelete, "/v1/admin/users/{user_id}/mfa", d.Auth.AdminResetMFA, permission.AccountManage),
@@ -193,12 +202,14 @@ func routes(d Deps) []Route {
 		guarded(http.MethodPost, "/v1/admin/devices/{id}/revoke", d.Device.Revoke, permission.DeviceReview),
 		guarded(http.MethodPost, "/v1/admin/devices/{id}/tier", d.Device.SetTier, permission.DeviceReview),
 
-		guarded(http.MethodGet, "/v1/admin/office-locations", d.Location.List, permission.LocationManage),
+		// Daftar dibaca semua bagian SDM untuk menetapkan lokasi dan shift Pejuang; mengubahnya tetap
+		// khusus Presensi & Cuti (D81).
+		guarded(http.MethodGet, "/v1/admin/office-locations", d.Location.List, permission.EmployeeWrite),
 		guarded(http.MethodPost, "/v1/admin/office-locations", d.Location.Create, permission.LocationManage),
 		guarded(http.MethodPatch, "/v1/admin/office-locations/{id}", d.Location.Update, permission.LocationManage),
 		guarded(http.MethodDelete, "/v1/admin/office-locations/{id}", d.Location.Delete, permission.LocationManage),
 
-		guarded(http.MethodGet, "/v1/admin/shifts", d.Shift.List, permission.ShiftManage),
+		guarded(http.MethodGet, "/v1/admin/shifts", d.Shift.List, permission.EmployeeWrite),
 		guarded(http.MethodPost, "/v1/admin/shifts", d.Shift.Create, permission.ShiftManage),
 		guarded(http.MethodPatch, "/v1/admin/shifts/{id}", d.Shift.Update, permission.ShiftManage),
 		guarded(http.MethodDelete, "/v1/admin/shifts/{id}", d.Shift.Delete, permission.ShiftManage),

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rzarxx/HRIS/backend/internal/accessrole"
 	"github.com/rzarxx/HRIS/backend/internal/announcement"
 	"github.com/rzarxx/HRIS/backend/internal/approval"
 	"github.com/rzarxx/HRIS/backend/internal/attendance"
@@ -225,6 +226,7 @@ func run() error {
 		Shift:        shift.NewHandler(shift.NewService(pool)),
 		Payroll:      payroll.NewHandler(payrollSvc),
 		Emonev:       emonev.NewHandler(emonev.NewService(pool)),
+		AccessRole:   accessrole.NewHandler(accessrole.NewService(pool)),
 		Approval:     approval.NewHandler(approvalSvc),
 		Leave:        leave.NewHandler(leaveSvc),
 		Signer:       signer,

@@ -25,6 +25,7 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/rzarxx/HRIS/backend/internal/accessrole"
 	"github.com/rzarxx/HRIS/backend/internal/announcement"
 	"github.com/rzarxx/HRIS/backend/internal/approval"
 	"github.com/rzarxx/HRIS/backend/internal/attendance"
@@ -296,6 +297,7 @@ func fresh(t *testing.T, opt options) *httptest.Server {
 		Shift:        shift.NewHandler(shift.NewService(appPool)),
 		Payroll:      payroll.NewHandler(payrollSvc),
 		Emonev:       emonev.NewHandler(emonev.NewService(appPool)),
+		AccessRole:   accessrole.NewHandler(accessrole.NewService(appPool)),
 		Approval:     approval.NewHandler(approvalSvc),
 		Leave:        leave.NewHandler(leaveSvc),
 		Signer:       signer,

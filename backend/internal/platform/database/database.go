@@ -17,9 +17,9 @@ func Open(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse DSN: %w", err)
 	}
-	cfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
 		pgxdecimal.Register(conn.TypeMap())
-		return nil
+		return registerEnumArrays(ctx, conn)
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -30,6 +30,37 @@ func Open(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 	return pool, nil
+}
+
+// enumArrays adalah enum yang dikirim atau dibaca sebagai array; pgx perlu mengenal tipenya lebih dulu.
+// Urutan penting: tipe dasar sebelum tipe array-nya.
+var enumArrays = []string{"sdm_section", "_sdm_section", "request_kind", "_request_kind"}
+
+// registerEnumArrays mendaftarkan enum di atas. Tipe yang belum ada (database sebelum migrasi) dilewati.
+func registerEnumArrays(ctx context.Context, conn *pgx.Conn) error {
+	rows, err := conn.Query(ctx, "SELECT typname FROM pg_type WHERE typname = ANY($1)", enumArrays)
+	if err != nil {
+		return fmt.Errorf("cari tipe enum: %w", err)
+	}
+	present, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("cari tipe enum: %w", err)
+	}
+	found := make(map[string]bool, len(present))
+	for _, name := range present {
+		found[name] = true
+	}
+	for _, name := range enumArrays {
+		if !found[name] {
+			continue
+		}
+		t, err := conn.LoadType(ctx, name)
+		if err != nil {
+			return fmt.Errorf("muat tipe %s: %w", name, err)
+		}
+		conn.TypeMap().RegisterType(t)
+	}
+	return nil
 }
 
 // InTx menjalankan fn dalam satu transaksi; rollback bila fn mengembalikan error.

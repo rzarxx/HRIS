@@ -16,7 +16,7 @@ const ROLES: ApproverRole[] = ["subdiv", "kadiv", "sdm"];
 const ROLE_HINT: Record<ApproverRole, string> = {
   subdiv: "Kepala subdiv pemohon",
   kadiv: "Kepala divisi pemohon",
-  sdm: "Siapa pun berrole SDM",
+  sdm: "Akun SDM yang role-nya boleh memutus jenis pengajuan ini",
 };
 
 export function RequestSettings() {

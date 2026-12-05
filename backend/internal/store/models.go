@@ -632,6 +632,21 @@ func (ns NullUserRole) Value() (driver.Value, error) {
 	return string(ns.UserRole), nil
 }
 
+type AccessRole struct {
+	ID          uuid.UUID
+	Name        string
+	Description string
+	IsFull      bool
+	SortOrder   int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type AccessRolePermission struct {
+	RoleID        uuid.UUID
+	PermissionKey string
+}
+
 type Announcement struct {
 	ID             uuid.UUID
 	Title          string
@@ -1185,6 +1200,11 @@ type User struct {
 	CreatedAt                pgtype.Timestamptz
 	InitialPasswordExpiresAt pgtype.Timestamptz
 	MfaRequired              bool
+}
+
+type UserAccessRole struct {
+	UserID uuid.UUID
+	RoleID uuid.UUID
 }
 
 type UserInvite struct {

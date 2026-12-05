@@ -5,6 +5,9 @@ import type { components } from "@/api/schema";
 type Schemas = components["schemas"];
 
 export type Role = Schemas["Role"];
+export type AccessRole = Schemas["AccessRole"];
+export type AccessRoleInput = Schemas["AccessRoleInput"];
+export type PermissionCatalogItem = Schemas["PermissionCatalogItem"];
 export type AnnouncementType = Schemas["AnnouncementType"];
 export type EmployeeStatus = Schemas["EmployeeStatus"];
 export type Money = Schemas["Money"];

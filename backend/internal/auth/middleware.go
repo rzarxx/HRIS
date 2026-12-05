@@ -26,12 +26,21 @@ type Principal struct {
 	SessionID  uuid.UUID
 	Role       string
 	DeviceID   uuid.UUID
+	// Akses akun admin web dari role aksesnya, dibaca dari database setiap request agar toggle langsung
+	// berlaku (D81). AccessFull = memegang role penuh.
+	AccessFull  bool
+	AccessPerms []string
 	// Syarat yang belum dipenuhi; fitur selain akun sendiri ditolak sampai dipenuhi. MustChangePassword
 	// hanya benar bila kata sandi awal sudah lewat masa tenggang (D77).
 	MustChangePassword bool
 	MFASetupRequired   bool
 	// EmonevPending: sesi aplikasi yang belum mengisi e-monev terbuka; fitur selain e-monev dikunci (D80).
 	EmonevPending bool
+}
+
+// Access adalah peran dan bagian SDM yang dinilai permission (D81).
+func (p Principal) Access() permission.Access {
+	return permission.Access{Role: p.Role, Full: p.AccessFull, Perms: p.AccessPerms}
 }
 
 type principalKey struct{}
@@ -54,6 +63,8 @@ type SessionState struct {
 	UserID             uuid.UUID
 	EmployeeID         uuid.UUID
 	Role               string
+	AccessFull         bool
+	AccessPerms        []string
 	Client             string
 	DeviceID           uuid.NullUUID
 	DeviceActive       bool
@@ -96,6 +107,7 @@ func AuthenticateMobile(signer *TokenSigner, active SessionChecker) func(http.Ha
 			p.DeviceID = deviceID
 			p.MustChangePassword, p.MFASetupRequired = state.MustChangePassword, state.MFASetupRequired
 			p.EmonevPending = state.EmonevPending
+			p.AccessFull, p.AccessPerms = state.AccessFull, state.AccessPerms
 			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
 		})
 	}
@@ -131,6 +143,7 @@ func Authenticate(signer *TokenSigner, active SessionChecker) func(http.Handler)
 			}
 			p.MustChangePassword = state.MustChangePassword
 			p.MFASetupRequired = state.MFASetupRequired
+			p.AccessFull, p.AccessPerms = state.AccessFull, state.AccessPerms
 			if !CSRFValid(r) {
 				httpx.WriteError(w, r, httpx.NewError(http.StatusForbidden, "CSRF_INVALID", "Sesi keamanan halaman sudah berakhir. Silakan muat ulang halaman."))
 				return
@@ -188,7 +201,7 @@ func Require(keys ...string) func(http.Handler) http.Handler {
 				return
 			}
 			for _, key := range keys {
-				if !permission.Allows(p.Role, key) {
+				if !permission.Allows(p.Access(), key) {
 					httpx.WriteError(w, r, httpx.ErrForbidden())
 					return
 				}

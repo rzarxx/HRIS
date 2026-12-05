@@ -2443,7 +2443,7 @@ export interface paths {
         get?: never;
         /**
          * Jadikan SDM atau kembalikan ke Pejuang
-         * @description Permission `account:manage` (hanya super admin, D60). Hanya `pejuang` ↔ `sdm`: kepala unit mengikuti struktur organisasi dan super admin hanya lewat perintah server (`ACCOUNT_CHANGE_NOT_ALLOWED`). Akun sendiri ditolak (`CONFLICT_SELF_ACTION`). Semua sesi akun dicabut agar peran baru langsung berlaku; akun yang baru menjadi SDM wajib mengaktifkan A2F kecuali dijadikan opsional. Dicatat `user.role_changed` dengan sumber `panel`.
+         * @description Permission `account:manage` (hanya super admin, D60). Hanya `pejuang` ↔ `sdm`: kepala unit mengikuti struktur organisasi dan super admin hanya lewat perintah server (`ACCOUNT_CHANGE_NOT_ALLOWED`). Akun sendiri ditolak (`CONFLICT_SELF_ACTION`). Untuk `sdm` (akun admin web), `access_role_ids` wajib berisi minimal satu role akses (D81). Semua sesi akun dicabut agar peran baru langsung berlaku; akun yang baru menjadi SDM wajib mengaktifkan A2F kecuali dijadikan opsional. Dicatat `user.role_changed` dengan sumber `panel`, dan `user.access_roles_changed` untuk role aksesnya.
          */
         put: {
             parameters: {
@@ -2459,6 +2459,8 @@ export interface paths {
                     "application/json": {
                         /** @enum {string} */
                         role: "sdm" | "pejuang";
+                        /** @description Wajib bila role sdm; diabaikan untuk pejuang. */
+                        access_role_ids?: string[];
                     };
                 };
             };
@@ -2481,6 +2483,231 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/access-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Atur role akses akun admin web
+         * @description Permission `account:manage` (hanya super admin, D81). Hanya untuk akun berperan `sdm` (`ACCOUNT_CHANGE_NOT_ALLOWED`); akun sendiri ditolak (`CONFLICT_SELF_ACTION`). Minimal satu role. Berlaku pada request berikutnya tanpa mencabut sesi. Dicatat `user.access_roles_changed`.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    user_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        access_role_ids: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Tersimpan */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["ValidationFailed"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/access-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daftar role akses
+         * @description Permission `account:manage` (hanya super admin, D81). Role penuh (`is_full`) tampil dengan seluruh isi katalog dan tidak bisa diubah toggle-nya.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Role akses */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AccessRole"][];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /**
+         * Buat role akses
+         * @description Permission `account:manage`. Nama unik; `permissions` hanya key katalog, dan akses yang dibutuhkan (`requires`) wajib ikut menyala. Dicatat `access_role.created`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AccessRoleInput"];
+                };
+            };
+            responses: {
+                201: components["responses"]["AccessRoleOne"];
+                400: components["responses"]["ValidationFailed"];
+                403: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/access-roles/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Katalog akses yang bisa dinyalakan per role
+         * @description Permission `account:manage`. Akses khusus super admin tidak termasuk.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Katalog */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PermissionCatalogItem"][];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/access-roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Hapus role akses
+         * @description Permission `account:manage`. Role penuh tidak bisa dihapus (`ROLE_LOCKED`); role yang masih dipakai akun ditolak (`ROLE_IN_USE`). Dicatat `access_role.deleted`.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dihapus */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Ubah role akses
+         * @description Permission `account:manage`. `permissions` yang dikirim menggantikan seluruh toggle; tanpa `permissions`, toggle tidak diubah. Toggle role penuh ditolak (`ROLE_LOCKED`). Berlaku pada request berikutnya untuk semua akun pemegangnya. Dicatat `access_role.updated` dengan akses yang ditambah dan dicabut.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AccessRoleInput"];
+                };
+            };
+            responses: {
+                200: components["responses"]["AccessRoleOne"];
+                400: components["responses"]["ValidationFailed"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
         trace?: never;
     };
     "/v1/admin/users/{user_id}/mfa-policy": {
@@ -3477,7 +3704,7 @@ export interface paths {
         };
         /**
          * Daftar lokasi kantor
-         * @description Permission `location:manage`.
+         * @description Permission `employee:write`: semua bagian SDM membaca daftar untuk menetapkan ke Pejuang; mengubahnya `location:manage` (D81).
          */
         get: {
             parameters: {
@@ -3618,7 +3845,7 @@ export interface paths {
         };
         /**
          * Daftar shift
-         * @description Permission `shift:manage`.
+         * @description Permission `employee:write`: semua bagian SDM membaca daftar untuk menetapkan ke Pejuang; mengubahnya `shift:manage` (D81).
          */
         get: {
             parameters: {
@@ -7314,16 +7541,40 @@ export interface components {
         Money: string;
         /** @enum {string} */
         Role: "pejuang" | "subdiv" | "kadiv" | "sdm" | "superadmin";
+        AccessRole: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** @description Role penuh (Kepala SDM): semua akses, tidak bisa diubah atau dihapus */
+            is_full: boolean;
+            permissions: components["schemas"]["Permission"][];
+            /** @description Jumlah akun admin web pemegang role ini */
+            account_count: number;
+        };
+        AccessRoleInput: {
+            name: string;
+            description?: string;
+            /** @description Toggle yang menyala; tidak dikirim berarti tidak diubah. */
+            permissions?: components["schemas"]["Permission"][];
+        };
+        PermissionCatalogItem: {
+            key: components["schemas"]["Permission"];
+            label: string;
+            description: string;
+            group: string;
+            requires: components["schemas"]["Permission"][];
+        };
         /**
          * @description Registry MASTER.md §7.4
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_TOKEN_INVALID" | "AUTH_MFA_REQUIRED" | "AUTH_MFA_INVALID" | "FORBIDDEN_ROLE" | "CSRF_INVALID" | "PASSWORD_CHANGE_REQUIRED" | "MFA_SETUP_REQUIRED" | "DEVICE_NOT_REGISTERED" | "DEVICE_PENDING_APPROVAL" | "DEVICE_REVOKED" | "APPROVAL_NOT_YOUR_TURN" | "APPROVAL_SELF_FORBIDDEN" | "MAKER_CHECKER_VIOLATION" | "EMONEV_REQUIRED" | "EMONEV_NOT_OPEN" | "EMONEV_ALREADY_SUBMITTED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "ALREADY_CLOCKED_IN" | "ALREADY_CLOCKED_OUT" | "SHIFT_NOT_ASSIGNED" | "NOT_CLOCKED_IN" | "REQUEST_NOT_PENDING" | "PERIOD_LOCKED" | "PAYROLL_NOT_READY" | "DUPLICATE_REQUEST" | "CONFLICT_DUPLICATE" | "CONFLICT_HAS_DEPENDENTS" | "CONFLICT_SELF_ACTION" | "MFA_ALREADY_ENABLED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "GEOFENCE_OUT" | "FACE_NOT_ENROLLED" | "FACE_MISMATCH" | "LIVENESS_FAILED" | "FACE_NOT_DETECTED" | "FACE_SERVICE_UNAVAILABLE" | "STORAGE_UNAVAILABLE" | "STORAGE_DESTINATION_LOCKED" | "STORAGE_TEST_FAILED" | "STORAGE_NOT_ACTIVE" | "STORAGE_SOURCE_MISSING" | "STORAGE_SYNC_BUSY" | "STORAGE_SYNC_FAILED" | "FILE_UNSAFE" | "FILE_SCAN_UNAVAILABLE" | "SMTP_TEST_FAILED" | "RESET_TOKEN_INVALID" | "RESET_CODE_INVALID" | "FACE_RESET_UNAVAILABLE" | "DEVICE_SELF_VERIFY_UNAVAILABLE" | "VERIFY_BLOCKED" | "EMAIL_CHANGE_INVALID" | "ACCOUNT_CHANGE_NOT_ALLOWED" | "CHALLENGE_EXPIRED" | "ATTENDANCE_BLOCKED" | "LEAVE_ACTIVE" | "READ_TOO_SOON" | "AUTH_ACCOUNT_LOCKED" | "APP_UPDATE_REQUIRED" | "RATE_LIMITED" | "API_ACCESS_DENIED" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_FAILED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_TOKEN_INVALID" | "AUTH_MFA_REQUIRED" | "AUTH_MFA_INVALID" | "FORBIDDEN_ROLE" | "CSRF_INVALID" | "PASSWORD_CHANGE_REQUIRED" | "MFA_SETUP_REQUIRED" | "DEVICE_NOT_REGISTERED" | "DEVICE_PENDING_APPROVAL" | "DEVICE_REVOKED" | "APPROVAL_NOT_YOUR_TURN" | "APPROVAL_SELF_FORBIDDEN" | "MAKER_CHECKER_VIOLATION" | "EMONEV_REQUIRED" | "EMONEV_NOT_OPEN" | "EMONEV_ALREADY_SUBMITTED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "ALREADY_CLOCKED_IN" | "ALREADY_CLOCKED_OUT" | "SHIFT_NOT_ASSIGNED" | "NOT_CLOCKED_IN" | "REQUEST_NOT_PENDING" | "PERIOD_LOCKED" | "PAYROLL_NOT_READY" | "DUPLICATE_REQUEST" | "CONFLICT_DUPLICATE" | "CONFLICT_HAS_DEPENDENTS" | "CONFLICT_SELF_ACTION" | "MFA_ALREADY_ENABLED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "GEOFENCE_OUT" | "FACE_NOT_ENROLLED" | "FACE_MISMATCH" | "LIVENESS_FAILED" | "FACE_NOT_DETECTED" | "FACE_SERVICE_UNAVAILABLE" | "STORAGE_UNAVAILABLE" | "STORAGE_DESTINATION_LOCKED" | "STORAGE_TEST_FAILED" | "STORAGE_NOT_ACTIVE" | "STORAGE_SOURCE_MISSING" | "STORAGE_SYNC_BUSY" | "STORAGE_SYNC_FAILED" | "FILE_UNSAFE" | "FILE_SCAN_UNAVAILABLE" | "SMTP_TEST_FAILED" | "RESET_TOKEN_INVALID" | "RESET_CODE_INVALID" | "FACE_RESET_UNAVAILABLE" | "DEVICE_SELF_VERIFY_UNAVAILABLE" | "VERIFY_BLOCKED" | "EMAIL_CHANGE_INVALID" | "ACCOUNT_CHANGE_NOT_ALLOWED" | "ROLE_LOCKED" | "ROLE_IN_USE" | "CHALLENGE_EXPIRED" | "ATTENDANCE_BLOCKED" | "LEAVE_ACTIVE" | "READ_TOO_SOON" | "AUTH_ACCOUNT_LOCKED" | "APP_UPDATE_REQUIRED" | "RATE_LIMITED" | "API_ACCESS_DENIED" | "INTERNAL_ERROR";
         /**
          * @description Matriks MASTER.md §3.2
          * @enum {string}
          */
-        Permission: "profile:read" | "profile:update" | "org:read" | "org:write" | "employee:read" | "employee:write" | "user:manage" | "user:reset" | "device:register" | "device:review" | "face:enroll" | "face:reset" | "attendance:clock" | "attendance:read" | "attendance:review" | "attendance:report" | "location:manage" | "shift:manage" | "leave:create" | "cash_advance:create" | "transfer:create" | "leave:read" | "cash_advance:read" | "transfer:read" | "approval:act" | "payslip:read" | "payroll:manage" | "payroll:finalize" | "warning:read" | "warning:manage" | "announcement:read" | "announcement:manage" | "dashboard:read" | "approval_flow:manage" | "audit:read" | "settings:manage" | "account:manage" | "emonev:respond" | "emonev:result_read" | "emonev:manage";
+        Permission: "profile:read" | "profile:update" | "org:read" | "org:write" | "employee:read" | "employee:write" | "user:manage" | "user:reset" | "device:register" | "device:review" | "face:enroll" | "face:reset" | "attendance:clock" | "attendance:read" | "attendance:review" | "attendance:report" | "location:manage" | "shift:manage" | "leave:create" | "cash_advance:create" | "transfer:create" | "leave:read" | "cash_advance:read" | "transfer:read" | "approval:act" | "payslip:read" | "payroll:manage" | "payroll:finalize" | "salary:manage" | "warning:read" | "warning:manage" | "announcement:read" | "announcement:manage" | "approval:pool_leave" | "approval:pool_cash_advance" | "approval:pool_transfer" | "dashboard:read" | "approval_flow:manage" | "audit:read" | "settings:manage" | "account:manage" | "emonev:respond" | "emonev:result_read" | "emonev:manage";
         /** @enum {string} */
         EmployeeStatus: "active" | "inactive";
         /** @enum {string} */
@@ -7394,6 +7645,8 @@ export interface components {
             /** Format: uuid */
             employee_id: string;
             role: components["schemas"]["Role"];
+            /** @description Role akses akun admin web (D81); kosong untuk peran lain. */
+            access_roles: components["schemas"]["Ref"][];
             full_name: string;
             nip: string;
             email: string | null;
@@ -7599,6 +7852,8 @@ export interface components {
             /** Format: uuid */
             user_id: string;
             role: components["schemas"]["Role"];
+            /** @description Role akses akun admin web (D81); kosong untuk peran lain. */
+            access_roles: components["schemas"]["Ref"][];
             /** @description false = akun dinonaktifkan */
             is_active: boolean;
             is_locked: boolean;
@@ -9077,6 +9332,17 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Role akses */
+        AccessRoleOne: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    data: components["schemas"]["AccessRole"];
+                };
             };
         };
         /** @description Periode e-monev */

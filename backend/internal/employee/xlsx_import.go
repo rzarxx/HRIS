@@ -346,10 +346,10 @@ func (s *Service) Import(ctx context.Context, p auth.Principal, ip audit.Entry, 
 	addIssue := func(row int, key, message string) { addSheetIssue(importSheet, row, columnLabel(key), message) }
 
 	ref.readRefSheets(in.locations, in.shifts, addSheetIssue)
-	if len(ref.newLocations) > 0 && !permission.Allows(p.Role, permission.LocationManage) {
+	if len(ref.newLocations) > 0 && !permission.Allows(p.Access(), permission.LocationManage) {
 		addSheetIssue(locationSheet, 2, "Nama lokasi", "Lokasi baru hanya bisa ditambahkan oleh pengelola lokasi. Kosongkan baris lokasi baru.")
 	}
-	if len(ref.newShifts) > 0 && !permission.Allows(p.Role, permission.ShiftManage) {
+	if len(ref.newShifts) > 0 && !permission.Allows(p.Access(), permission.ShiftManage) {
 		addSheetIssue(shiftSheet, 2, "Nama shift", "Shift baru hanya bisa ditambahkan oleh pengelola shift. Kosongkan baris shift baru.")
 	}
 
@@ -715,7 +715,7 @@ func (s *Service) planImportRow(ctx context.Context, p auth.Principal, in import
 		}
 	default:
 		// Struktur yang belum ada dibuat otomatis bila pengimpor berhak mengubah struktur.
-		where, key, message := ref.resolveOrg(branch, division, sub, permission.Allows(p.Role, permission.OrgWrite))
+		where, key, message := ref.resolveOrg(branch, division, sub, permission.Allows(p.Access(), permission.OrgWrite))
 		if message != "" {
 			issue(key, message)
 		} else {
@@ -735,7 +735,7 @@ func (s *Service) planImportRow(ctx context.Context, p auth.Principal, in import
 		switch {
 		case !found:
 			issue("role", "Pilih salah satu: "+labelList(roleOrder, roleLabels)+".")
-		case !permission.Allows(p.Role, permission.OrgWrite):
+		case !permission.Allows(p.Access(), permission.OrgWrite):
 			issue("role", "Kepala unit hanya diatur oleh pengelola struktur. Kosongkan kolom ini.")
 		case code == roleMember && plan.create:
 			// Pejuang baru belum memimpin unit apa pun.
@@ -832,7 +832,7 @@ func (s *Service) planImportRow(ctx context.Context, p auth.Principal, in import
 		}
 	}
 	if v := get("base_salary"); v != "" {
-		if !permission.ManagesSalary(p.Role) {
+		if !permission.ManagesSalary(p.Access()) {
 			issue("base_salary", "Ubar pokok hanya diisi oleh SDM. Kosongkan kolom ini.")
 		} else {
 			input.BaseSalary = parseRupiah(v)

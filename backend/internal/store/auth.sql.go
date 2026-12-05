@@ -316,6 +316,10 @@ func (q *Queries) GetDeviceStatus(ctx context.Context, id uuid.UUID) (DeviceStat
 const getMe = `-- name: GetMe :one
 SELECT u.id AS user_id, u.employee_id, u.role, u.email, u.must_change_password, u.mfa_required,
        u.initial_password_expires_at,
+       EXISTS (SELECT 1 FROM user_access_roles ur JOIN access_roles r ON r.id = ur.role_id
+               WHERE ur.user_id = u.id AND r.is_full)::boolean AS access_full,
+       COALESCE((SELECT array_agg(DISTINCT p.permission_key ORDER BY p.permission_key) FROM user_access_roles ur
+                 JOIN access_role_permissions p ON p.role_id = ur.role_id WHERE ur.user_id = u.id), '{}')::text[] AS access_perms,
        (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        e.full_name, e.nip, e.position, e.phone, e.photo_updated_at, (e.photo_key IS NOT NULL)::boolean AS has_photo,
        s.id AS subdivision_id, s.name AS subdivision_name,
@@ -335,6 +339,8 @@ type GetMeRow struct {
 	MustChangePassword       bool
 	MfaRequired              bool
 	InitialPasswordExpiresAt pgtype.Timestamptz
+	AccessFull               bool
+	AccessPerms              []string
 	PasswordChangeRequired   bool
 	FullName                 string
 	Nip                      string
@@ -359,6 +365,8 @@ func (q *Queries) GetMe(ctx context.Context, id uuid.UUID) (GetMeRow, error) {
 		&i.MustChangePassword,
 		&i.MfaRequired,
 		&i.InitialPasswordExpiresAt,
+		&i.AccessFull,
+		&i.AccessPerms,
 		&i.PasswordChangeRequired,
 		&i.FullName,
 		&i.Nip,
@@ -399,6 +407,10 @@ SELECT (s.revoked_at IS NULL AND s.absolute_expires_at > now() AND u.is_active):
        (u.must_change_password AND (u.initial_password_expires_at IS NULL OR u.initial_password_expires_at <= now() OR u.role IN ('sdm', 'superadmin')))::boolean AS password_change_required,
        u.mfa_required,
        u.role,
+       EXISTS (SELECT 1 FROM user_access_roles ur JOIN access_roles r ON r.id = ur.role_id
+               WHERE ur.user_id = u.id AND r.is_full)::boolean AS access_full,
+       COALESCE((SELECT array_agg(DISTINCT p.permission_key ORDER BY p.permission_key) FROM user_access_roles ur
+                 JOIN access_role_permissions p ON p.role_id = ur.role_id WHERE ur.user_id = u.id), '{}')::text[] AS access_perms,
        s.user_id, u.employee_id, s.client, s.device_id,
        (d.status IS NOT NULL AND d.status <> 'revoked')::boolean AS device_active,
        (m.enabled_at IS NOT NULL)::boolean AS mfa_enabled
@@ -414,6 +426,8 @@ type GetSessionAuthStateRow struct {
 	PasswordChangeRequired bool
 	MfaRequired            bool
 	Role                   UserRole
+	AccessFull             bool
+	AccessPerms            []string
 	UserID                 uuid.UUID
 	EmployeeID             uuid.UUID
 	Client                 string
@@ -431,6 +445,8 @@ func (q *Queries) GetSessionAuthState(ctx context.Context, id uuid.UUID) (GetSes
 		&i.PasswordChangeRequired,
 		&i.MfaRequired,
 		&i.Role,
+		&i.AccessFull,
+		&i.AccessPerms,
 		&i.UserID,
 		&i.EmployeeID,
 		&i.Client,

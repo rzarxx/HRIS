@@ -269,7 +269,7 @@ func (s *Service) Photo(ctx context.Context, p auth.Principal, id uuid.UUID) ([]
 		return nil, errStorageUnavailable()
 	}
 	if id != p.EmployeeID {
-		if !permission.Allows(p.Role, permission.EmployeeRead) {
+		if !permission.Allows(p.Access(), permission.EmployeeRead) {
 			return nil, httpx.ErrNotFound()
 		}
 		if _, err := s.getScoped(ctx, p, id); err != nil {

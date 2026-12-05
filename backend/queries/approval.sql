@@ -52,7 +52,8 @@ UPDATE approvals SET status = 'pending', pending_since = @pending_since WHERE id
 UPDATE approvals SET status = 'skipped'
 WHERE request_type = $1 AND request_id = $2 AND status IN ('waiting', 'pending');
 
--- Langkah yang menunggu keputusan orang ini: ditugaskan kepadanya, atau pool sdm bila ia SDM.
+-- Langkah yang menunggu keputusan orang ini: ditugaskan kepadanya, atau pool sdm untuk jenis pengajuan
+-- yang boleh diputusnya lewat role akses (D81).
 -- Pengajuan sendiri tidak pernah tampil (APPROVAL_SELF_FORBIDDEN).
 -- name: ListPendingApprovals :many
 SELECT a.*, e.full_name AS requester_name, s.name AS requester_subdivision
@@ -61,7 +62,7 @@ JOIN employees e ON e.id = a.requester_employee_id
 JOIN subdivisions s ON s.id = e.subdivision_id
 WHERE a.status = 'pending'
   AND a.requester_employee_id <> @employee_id
-  AND (a.assigned_employee_id = @employee_id OR (a.assigned_employee_id IS NULL AND @is_sdm::boolean))
+  AND (a.assigned_employee_id = @employee_id OR (a.assigned_employee_id IS NULL AND a.request_type = ANY(@sdm_kinds::request_kind[])))
 ORDER BY a.created_at, a.step_order;
 
 -- name: GetApprovalDetail :one
@@ -96,11 +97,16 @@ INSERT INTO notifications (employee_id, type, ref_id, title, body)
 SELECT unnest(@employee_ids::uuid[]), @type, @ref_id, @title, @body
 ON CONFLICT (employee_id, type, ref_id) DO NOTHING;
 
--- SDM aktif yang menerima notifikasi langkah pool SDM.
+-- Akun admin web aktif yang menerima notifikasi langkah pool SDM: role penuh, atau role yang memegang izin
+-- persetujuan jenis pengajuan itu (D81).
 -- name: ActiveSDMEmployees :many
 SELECT u.employee_id FROM users u
 JOIN employees e ON e.id = u.employee_id AND e.deleted_at IS NULL AND e.status = 'active'
-WHERE u.role = 'sdm' AND u.is_active;
+WHERE u.role = 'sdm' AND u.is_active AND EXISTS (
+  SELECT 1 FROM user_access_roles ur
+  JOIN access_roles r ON r.id = ur.role_id
+  LEFT JOIN access_role_permissions p ON p.role_id = r.id AND p.permission_key = @permission_key
+  WHERE ur.user_id = u.id AND (r.is_full OR p.permission_key IS NOT NULL));
 
 -- name: GetRequesterName :one
 SELECT full_name FROM employees WHERE id = $1;

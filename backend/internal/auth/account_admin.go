@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/netip"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -33,14 +34,37 @@ func (s *Service) accountTarget(ctx context.Context, q *store.Queries, actor Pri
 	return user, err
 }
 
-// SetAccountRole menjadikan Pejuang sebagai SDM atau mengembalikan SDM menjadi Pejuang. Kepala unit
-// mengikuti struktur organisasi dan super admin hanya diatur lewat perintah server, jadi keduanya
-// ditolak. Sesi akun dicabut agar peran baru langsung berlaku.
-func (s *Service) SetAccountRole(ctx context.Context, actor Principal, id uuid.UUID, role string, ip *netip.Addr) error {
+// parseRoleIDs memeriksa role akses yang dipilih (D81): minimal satu, ID sah, tanpa duplikat.
+func parseRoleIDs(in []string) ([]uuid.UUID, error) {
+	if len(in) == 0 {
+		return nil, httpx.Validation(map[string]string{"access_role_ids": "Pilih minimal satu role."})
+	}
+	out := []uuid.UUID{}
+	for _, raw := range in {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return nil, httpx.Validation(map[string]string{"access_role_ids": "Role tidak dikenal."})
+		}
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// SetAccountRole menjadikan Pejuang sebagai SDM dengan bagian tertentu, atau mengembalikan SDM menjadi
+// Pejuang. Kepala unit mengikuti struktur organisasi dan super admin hanya diatur lewat perintah server,
+// jadi keduanya ditolak. Sesi akun dicabut agar peran baru langsung berlaku.
+func (s *Service) SetAccountRole(ctx context.Context, actor Principal, id uuid.UUID, role string, roleIDs []string, ip *netip.Addr) error {
 	var to store.UserRole
+	var parsed []uuid.UUID
 	switch role {
 	case string(store.UserRoleSdm):
 		to = store.UserRoleSdm
+		var err error
+		if parsed, err = parseRoleIDs(roleIDs); err != nil {
+			return err
+		}
 	case string(store.UserRolePejuang):
 		to = store.UserRolePejuang
 	default:
@@ -52,6 +76,9 @@ func (s *Service) SetAccountRole(ctx context.Context, actor Principal, id uuid.U
 			return err
 		}
 		if user.Role == to {
+			if to == store.UserRoleSdm {
+				return setAccessRoles(ctx, q, user, parsed, audit.Entry{UserID: audit.Actor(actor.UserID), IP: ip})
+			}
 			return nil
 		}
 		switch user.Role {
@@ -68,7 +95,74 @@ func (s *Service) SetAccountRole(ctx context.Context, actor Principal, id uuid.U
 		if status != "active" {
 			return errAccountChange("Pejuang ini sudah nonaktif.")
 		}
-		return changeRole(ctx, q, user, to, audit.Entry{UserID: audit.Actor(actor.UserID), IP: ip}, "panel")
+		if err := changeRole(ctx, q, user, to, audit.Entry{UserID: audit.Actor(actor.UserID), IP: ip}, "panel"); err != nil {
+			return err
+		}
+		if to != store.UserRoleSdm {
+			return nil
+		}
+		// Trigger memberi role penuh saat menjadi sdm; langsung ditimpa dengan role yang dipilih.
+		return setAccessRoles(ctx, q, user, parsed, audit.Entry{UserID: audit.Actor(actor.UserID), IP: ip})
+	})
+}
+
+// setAccessRoles mengganti role akses akun admin web dan mencatatnya; tidak ada yang ditulis bila sama (D81).
+// Akses dibaca dari database setiap request, jadi sesi tidak perlu dicabut.
+func setAccessRoles(ctx context.Context, q *store.Queries, user store.User, to []uuid.UUID, entry audit.Entry) error {
+	n, err := q.CountAccessRoles(ctx, to)
+	if err != nil {
+		return err
+	}
+	if int(n) != len(to) {
+		return httpx.Validation(map[string]string{"access_role_ids": "Role tidak ditemukan. Muat ulang halaman."})
+	}
+	current, err := q.UserAccessRoles(ctx, user.ID)
+	if err != nil {
+		return err
+	}
+	from := make([]string, 0, len(current))
+	same := len(current) == len(to)
+	for _, r := range current {
+		from = append(from, r.Name)
+		same = same && slices.Contains(to, r.ID)
+	}
+	if same {
+		return nil
+	}
+	if err := q.DeleteUserAccessRoles(ctx, user.ID); err != nil {
+		return err
+	}
+	if err := q.InsertUserAccessRoles(ctx, store.InsertUserAccessRolesParams{UserID: user.ID, RoleIds: to}); err != nil {
+		return err
+	}
+	after, err := q.UserAccessRoles(ctx, user.ID)
+	if err != nil {
+		return err
+	}
+	names := make([]string, 0, len(after))
+	for _, r := range after {
+		names = append(names, r.Name)
+	}
+	entry.Action, entry.Entity, entry.EntityID = audit.UserAccessRolesChanged, "user", user.ID
+	entry.Detail = map[string]any{"from": from, "to": names}
+	return audit.Write(ctx, q, entry)
+}
+
+// SetAccessRoles mengganti role akses akun admin web lain (D81).
+func (s *Service) SetAccessRoles(ctx context.Context, actor Principal, id uuid.UUID, roleIDs []string, ip *netip.Addr) error {
+	parsed, err := parseRoleIDs(roleIDs)
+	if err != nil {
+		return err
+	}
+	return database.InTx(ctx, s.pool, func(q *store.Queries) error {
+		user, err := s.accountTarget(ctx, q, actor, id)
+		if err != nil {
+			return err
+		}
+		if user.Role != store.UserRoleSdm {
+			return errAccountChange("Role hanya bisa diatur untuk akun admin web (SDM).")
+		}
+		return setAccessRoles(ctx, q, user, parsed, audit.Entry{UserID: audit.Actor(actor.UserID), IP: ip})
 	})
 }
 
@@ -97,7 +191,8 @@ func (s *Service) SetMFAPolicy(ctx context.Context, actor Principal, id uuid.UUI
 }
 
 type roleRequest struct {
-	Role string `json:"role"`
+	Role          string   `json:"role"`
+	AccessRoleIDs []string `json:"access_role_ids"`
 }
 
 // AdminSetRole melayani PUT /v1/admin/users/{user_id}/role.
@@ -111,7 +206,28 @@ func (h *Handler) AdminSetRole(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &req); err != nil {
 		return err
 	}
-	if err := h.svc.SetAccountRole(r.Context(), p, id, req.Role, audit.ClientIP(r)); err != nil {
+	if err := h.svc.SetAccountRole(r.Context(), p, id, req.Role, req.AccessRoleIDs, audit.ClientIP(r)); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}
+
+type accessRolesRequest struct {
+	AccessRoleIDs []string `json:"access_role_ids"`
+}
+
+// AdminSetAccessRoles melayani PUT /v1/admin/users/{user_id}/access-roles.
+func (h *Handler) AdminSetAccessRoles(w http.ResponseWriter, r *http.Request) error {
+	p, _ := PrincipalFrom(r.Context())
+	id, err := pathUUID(r, "user_id")
+	if err != nil {
+		return err
+	}
+	var req accessRolesRequest
+	if err := httpx.Decode(r, &req); err != nil {
+		return err
+	}
+	if err := h.svc.SetAccessRoles(r.Context(), p, id, req.AccessRoleIDs, audit.ClientIP(r)); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)

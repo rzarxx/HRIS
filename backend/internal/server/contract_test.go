@@ -168,8 +168,8 @@ func TestPermissionsMatchOpenAPI(t *testing.T) {
 	doc := loadOpenAPI(t)
 	enum := doc.Components.Schemas["Permission"].Enum
 	all := map[string]bool{}
-	for _, role := range allRoles {
-		for _, key := range permission.Keys(role) {
+	for _, a := range allAccesses {
+		for _, key := range permission.Keys(a) {
 			all[key] = true
 		}
 	}

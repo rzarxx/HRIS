@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/rzarxx/HRIS/backend/internal/permission"
 	"github.com/rzarxx/HRIS/backend/internal/store"
 )
 
@@ -34,13 +35,14 @@ func notify(ctx context.Context, q *store.Queries, to []uuid.UUID, typ store.Not
 }
 
 // notifyPending memberi tahu approver langkah yang baru menunggu: kepala unit yang ditugaskan, atau semua
-// SDM aktif untuk langkah pool. Pemohon tidak pernah menerima notifikasi pengajuannya sendiri.
+// akun admin web aktif yang role aksesnya boleh memutus jenis pengajuan itu untuk langkah pool (D81). Pemohon
+// tidak pernah menerima notifikasi pengajuannya sendiri.
 func notifyPending(ctx context.Context, q *store.Queries, step store.Approval) error {
 	var to []uuid.UUID
 	if step.AssignedEmployeeID.Valid {
 		to = []uuid.UUID{step.AssignedEmployeeID.UUID}
 	} else {
-		sdm, err := q.ActiveSDMEmployees(ctx)
+		sdm, err := q.ActiveSDMEmployees(ctx, permission.PoolPermission(string(step.RequestType)))
 		if err != nil {
 			return err
 		}

@@ -182,7 +182,22 @@ Role `superadmin` (D34) adalah role tertinggi dan tidak ditulis sebagai kolom di
 - MFA wajib, tidak bisa dijadikan opsional (D60). Role diberikan lewat `hris-superadmin grant --email ...` di server, pada akun Pejuang biasa; `--email` juga menerima NIPY atau nomor WA (D53). Bila akun lama belum pernah aktif, kata sandi awal tampil di terminal dan wajib diganti saat login pertama.
 - Penampil audit yang dibuat nanti wajib menyembunyikan nilai `employee.salary_changed` dari super admin.
 - `settings:manage` (pengaturan aplikasi: footer web dan aplikasi, SMTP, penyimpanan S3) **hanya milik super admin**, tidak dimiliki SDM.
-- `account:manage` (D60) **hanya milik super admin**: menjadikan Pejuang sebagai SDM atau sebaliknya, dan mengatur A2F wajib atau opsional per akun SDM. Super admin selalu wajib A2F.
+- `account:manage` (D60) **hanya milik super admin**: menjadikan Pejuang sebagai SDM atau sebaliknya, membuat dan mengatur role akses beserta toggle-nya, memberikan role ke akun (D81), dan mengatur A2F wajib atau opsional per akun SDM. Super admin selalu wajib A2F.
+
+**Role akses (D81).** Akun berperan `sdm` adalah akun admin web. Aksesnya berasal dari satu atau lebih **role akses** (`access_roles`) yang dibuat super admin dan dipilih per akun; aksesnya gabungan toggle role-role itu, dan akses yang tidak menyala kembali ke scope Pejuang (`self`). Toggle hanya bisa memakai akses di katalog (`permission.Catalog`, `GET /v1/admin/access-roles/catalog`); `settings:manage` dan `account:manage` tidak ada di katalog. Akses yang dibutuhkan (`requires`) wajib ikut menyala. Role penuh (`is_full`, isi awal "Kepala SDM") memegang seluruh katalog dan tidak bisa diubah atau dihapus. Kolom `sdm` di matriks ini adalah role penuh. Akses dibaca dari database setiap request, jadi perubahan toggle langsung berlaku.
+
+Isi awal role (bisa diubah super admin):
+
+| Akses | Role |
+|---|---|
+| `org:write`, `employee:read`, `employee:write`, `user:manage`, `user:reset`, `approval:act`, `announcement:manage`, `dashboard:read`, `approval_flow:manage`, `audit:read` | Semua role |
+| `device:review`, `face:reset`, `transfer:read` all, `approval:pool_transfer` | Rekrutmen |
+| `payroll:manage`, `payroll:finalize`, `cash_advance:read` all, `salary:manage`, `approval:pool_cash_advance` | Finance |
+| `emonev:manage`, `warning:manage` | Pembinaan/Monev |
+| `attendance:read` all, `attendance:review`, `attendance:report`, `location:manage`, `shift:manage`, `leave:read` all, `approval:pool_leave` | Presensi & Cuti |
+| Seluruh katalog | Kepala SDM (role penuh) |
+
+Langkah persetujuan "Tim SDM" hanya bisa dilihat, diputus, dan dikabarkan ke akun yang memegang izin pool jenis pengajuannya: `approval:pool_leave` (cuti, izin, sakit, WFA), `approval:pool_cash_advance` (kasbon), `approval:pool_transfer` (mutasi), atau role penuh.
 
 | Permission key | pejuang | subdiv | kadiv | sdm |
 |---|---|---|---|---|
@@ -209,6 +224,8 @@ Role `superadmin` (D34) adalah role tertinggi dan tidak ditulis sebagai kolom di
 | `payslip:read` | self | self | self | self |
 | `payroll:manage` (buat, generate, submit) | | | | ✔ |
 | `payroll:finalize` (harus orang lain dari pembuat) | | | | ✔ |
+| `salary:manage` (lihat dan ubah ubar orang lain, D34, D81) | | | | ✔ |
+| `approval:pool_leave`, `approval:pool_cash_advance`, `approval:pool_transfer` (putus langkah "Tim SDM", D81) | | | | ✔ |
 | `warning:read` | self | self | self | self |
 | `warning:manage` | | | | ✔ |
 | `announcement:read` | ✔ | ✔ | ✔ | ✔ |
@@ -511,7 +528,7 @@ Data biometrik tergolong data pribadi bersifat spesifik dalam UU PDP (UU 27/2022
 - Monitoring: error rate, latensi clock-in, lonjakan login gagal, lonjakan `review`.
 
 ### 5.11 Registry Event Audit
-`auth.login_success`, `auth.login_failed`, `auth.logout`, `auth.mfa_enabled`, `auth.mfa_failed`, `auth.password_changed`, `auth.session_revoked`, `auth.refresh_reuse_detected`, `org.updated`, `user.created`, `user.locked`, `user.unlocked`, `user.role_changed`, `user.mfa_policy_changed`, `user.mfa_reset`, `user.password_reset`, `user.email_changed`, `user.email_change_requested`, `auth.password_reset_requested`, `auth.password_reset_completed`, `email.delivery_failed`, `employee.created`, `employee.updated`, `employee.deactivated`, `employee.imported`, `employee.salary_changed`, `device.registered`, `device.approved`, `device.revoked`, `device.integrity_tier_changed`, `employee.work_arrangement_changed`, `face.enrolled`, `face.reset`, `attendance.clock_in`, `attendance.clock_out`, `attendance.rejected`, `attendance.review_resolved`, `attendance.adjusted`, `approval.approved`, `approval.rejected`, `approval.escalated`, `leave.requested`, `leave.cancelled`, `leave_type.changed`, `payroll.rules_changed`, `payroll.period_created`, `payroll.generated`, `payroll.adjusted`, `payroll.submitted`, `payroll.rejected`, `payroll.finalized`, `payroll.paid`, `emonev.period_created`, `emonev.period_updated`, `emonev.opened`, `emonev.closed`, `emonev.submitted`, `warning.issued`, `announcement.created`, `announcement.updated`, `announcement.deleted`, `settings.changed`, `data.exported`.
+`auth.login_success`, `auth.login_failed`, `auth.logout`, `auth.mfa_enabled`, `auth.mfa_failed`, `auth.password_changed`, `auth.session_revoked`, `auth.refresh_reuse_detected`, `org.updated`, `user.created`, `user.locked`, `user.unlocked`, `user.role_changed`, `user.mfa_policy_changed`, `user.access_roles_changed`, `access_role.created`, `access_role.updated`, `access_role.deleted`, `user.mfa_reset`, `user.password_reset`, `user.email_changed`, `user.email_change_requested`, `auth.password_reset_requested`, `auth.password_reset_completed`, `email.delivery_failed`, `employee.created`, `employee.updated`, `employee.deactivated`, `employee.imported`, `employee.salary_changed`, `device.registered`, `device.approved`, `device.revoked`, `device.integrity_tier_changed`, `employee.work_arrangement_changed`, `face.enrolled`, `face.reset`, `attendance.clock_in`, `attendance.clock_out`, `attendance.rejected`, `attendance.review_resolved`, `attendance.adjusted`, `approval.approved`, `approval.rejected`, `approval.escalated`, `leave.requested`, `leave.cancelled`, `leave_type.changed`, `payroll.rules_changed`, `payroll.period_created`, `payroll.generated`, `payroll.adjusted`, `payroll.submitted`, `payroll.rejected`, `payroll.finalized`, `payroll.paid`, `emonev.period_created`, `emonev.period_updated`, `emonev.opened`, `emonev.closed`, `emonev.submitted`, `warning.issued`, `announcement.created`, `announcement.updated`, `announcement.deleted`, `settings.changed`, `data.exported`.
 
 Tambahan event: `face.capture_viewed` untuk akses selfie peninjauan, `face.remote_permission_granted` dan `face.remote_permission_revoked` untuk pengelolaan izin jarak jauh. Pemakaian izin dicatat pada `face.enrolled`.
 
@@ -566,6 +583,9 @@ DDL dasar ada di `QUERY.sql`; perubahan di **Lampiran A** (yang berlaku). Beriku
 | `emonev_periods`, `emonev_criteria` | `title`, `description`, `starts_on`, `ends_on`, `status`, `opened_by`, `opened_at`, `closed_by`, `closed_at`; aspek: `name`, `description`, `sort_order` | Paling banyak satu periode `open`; aspek hanya diubah saat draft (D80) |
 | `emonev_assignments`, `emonev_submissions` | `period_id`, `rater_id`, `ratee_id`; kiriman: `period_id`, `rater_id`, `submitted_at` | Pasangan penilai dibentuk saat dibuka. Kiriman hanya mencatat bahwa penilai sudah mengisi (D80) |
 | `emonev_totals`, `emonev_comments` | `period_id`, `ratee_id`, `criterion_id`, `score_sum`, `score_count`; komentar: `ratee_id`, `body` | Tanpa kolom penilai dan tanpa waktu: nilai hanya agregat, komentar disisipkan acak (D80) |
+| `access_roles` | `id`, `name` (unik), `description`, `is_full`, `sort_order` | Role akses buatan super admin (D81); satu role penuh |
+| `access_role_permissions` | `role_id`, `permission_key` | Toggle yang menyala; key dari `permission.Catalog` |
+| `user_access_roles` | `user_id`, `role_id` | Role akses akun admin web; trigger menghapusnya saat peran bukan `sdm` dan memberi role penuh saat menjadi `sdm` tanpa role |
 | `notifications` | `employee_id`, `type`, `ref_id`, `title`, `body`, `read_at`, `created_at` | Unik `(employee_id, type, ref_id)`; baru tipe `payslip_ready` (D68) |
 | `uploads` | `id`, `owner_employee_id`, `purpose`, `storage_key`, `mime`, `size_bytes`, `sha256` | |
 | `audit_logs` | `id`, `user_id`, `action`, `entity`, `entity_id`, `detail`, `ip`, `created_at` | Append-only |
@@ -702,6 +722,8 @@ Daftar memakai `?page=&per_page=&q=&sort=` (contoh `sort=-created_at`) dan filte
 | 409 | `DEVICE_SELF_VERIFY_UNAVAILABLE` | HP ini tidak bisa disetujui lewat verifikasi wajah, mis. sudah dicabut SDM (D78) |
 | 422 | `VERIFY_BLOCKED` | Verifikasi wajah mandiri ditolak karena pemeriksaan integritas HP atau selfie dipakai ulang; alasan rinci hanya di audit (D78) |
 | 400 | `EMAIL_CHANGE_INVALID` | Tautan konfirmasi ganti email salah, kedaluwarsa, atau sudah dipakai |
+| 409 | `ROLE_LOCKED` | Role penuh tidak bisa diubah toggle-nya atau dihapus (D81) |
+| 409 | `ROLE_IN_USE` | Role akses masih dipakai akun sehingga tidak bisa dihapus (D81) |
 | 409 | `ACCOUNT_CHANGE_NOT_ALLOWED` | Peran atau A2F akun tidak bisa diubah dari panel (super admin, kepala unit, atau Pejuang nonaktif) |
 | 503 | `FILE_SCAN_UNAVAILABLE` | Pemindai malware tidak tersedia atau gagal memberi hasil; unggahan ditolak |
 
@@ -788,14 +810,18 @@ Setiap `code` baru wajib ditambahkan di tabel ini.
 | POST | `/v1/admin/employees/{id}/deactivate` | `employee:write` |
 | PUT | `/v1/admin/employees/{id}/locations` | `employee:write` |
 | POST | `/v1/admin/users/{user_id}/reset-password`, `/lock`, `/unlock`, `/revoke-sessions` | `user:manage`. Reset menjawab `initial_password` (D53) |
-| PUT | `/v1/admin/users/{user_id}/role` | `account:manage`. Body `role` (`sdm`/`pejuang`); cabut semua sesi akun (D60) |
+| PUT | `/v1/admin/users/{user_id}/role` | `account:manage`. Body `role` (`sdm`/`pejuang`) dan `access_role_ids` (wajib untuk `sdm`, D81); cabut semua sesi akun (D60) |
+| PUT | `/v1/admin/users/{user_id}/access-roles` | `account:manage`. Body `access_role_ids`, minimal satu; hanya akun `sdm`; berlaku tanpa mencabut sesi (D81) |
+| GET, POST | `/v1/admin/access-roles` | `account:manage`. Daftar dan buat role akses (D81) |
+| GET | `/v1/admin/access-roles/catalog` | `account:manage`. Katalog toggle |
+| PATCH, DELETE | `/v1/admin/access-roles/{id}` | `account:manage`. Role penuh terkunci; role terpakai tidak bisa dihapus |
 | PUT | `/v1/admin/users/{user_id}/mfa-policy` | `account:manage`. Body `required`; hanya akun SDM (D60) |
 | DELETE | `/v1/admin/users/{user_id}/mfa` | `account:manage`. Reset A2F akun SDM atau super admin lain dan cabut sesinya; akun sendiri lewat `hris-superadmin reset-mfa` (D71) |
 | GET | `/v1/admin/devices?status=` | `device:review` |
 | POST | `/v1/admin/devices/{id}/approve`, `/revoke`, `/tier` | `device:review` |
 | POST | `/v1/admin/employees/{id}/face/reset` | `face:reset` |
-| CRUD | `/v1/admin/office-locations` | `location:manage` |
-| CRUD | `/v1/admin/shifts`, `/v1/admin/holidays` | `shift:manage` |
+| CRUD | `/v1/admin/office-locations` | `location:manage`; daftar (GET) `employee:write` agar semua bagian SDM bisa menetapkan lokasi ke Pejuang (D81) |
+| CRUD | `/v1/admin/shifts`, `/v1/admin/holidays` | `shift:manage`; daftar shift (GET) `employee:write` (D81) |
 | GET, PUT | `/v1/admin/employees/{id}/locations` | `employee:write` |
 | GET, POST | `/v1/admin/employees/{id}/work-arrangements` | `employee:write` |
 | DELETE | `/v1/admin/employees/{id}/work-arrangements/{arrangement_id}` | `employee:write` |
@@ -1777,6 +1803,7 @@ Estimasi untuk tim kecil; sesuaikan setelah kapasitas tim jelas.
 | D78 | Urusan akun yang dulu menunggu SDM bisa diselesaikan Pejuang sendiri: (1) HP baru disetujui lewat verifikasi wajah dari HP itu (`POST /v1/devices/me/verify-face`, challenge `device_verify`); HP lama dan sesinya dicabut seperti persetujuan SDM; (2) lupa kata sandi lewat kode OTP 6 angka di email (`POST /v1/auth/password/reset-code`), tetap bersama tautan web; (3) tanpa email, kata sandi diatur ulang lewat verifikasi wajah dari HP yang sudah disetujui untuk akun itu (`/v1/auth/password/face-challenge` lalu `/face-reset`); (4) daftar ulang wajah di luar kantor tanpa izin SDM bila template baru cocok dengan template lama; (5) akun terkunci karena salah kata sandi dibuka oleh reset berhasil, sedangkan kunci dari SDM tetap. Verifikasi wajah mandiri hanya menerima kemiripan di atas `face.threshold_pass` (tanpa jalur review), memakai liveness, `device_proof`, dan integritas HP seperti presensi, ditahan setelah 5 kali gagal dalam 1 jam, tercatat di audit (`device.approved`, `auth.password_reset_completed`, `face.enrolled` dengan metodenya) dan `attendance_attempts`, serta mengirim pemberitahuan keamanan ke email bila ada. Migrasi 000029 menambah `code_hash` dan `code_attempts` di `password_reset_tokens` dan tujuan challenge baru. Tetap lewat SDM: pendaftaran wajah pertama di luar kantor, HP yang dicabut SDM atau gagal integritas, review presensi, koreksi presensi dan pulang otomatis, data SDM, persetujuan cuti, reset A2F, dan kunci akun dari SDM | Permintaan pemilik proyek agar Pejuang tidak perlu menghubungi SDM untuk urusan yang bisa dibuktikan dengan wajahnya sendiri atau email terdaftar. Konsekuensi: orang yang mirip sekali dengan Pejuang dan memegang HP-nya bisa menyetujui HP atau mengganti kata sandi; mitigasinya ambang lolos yang ketat, liveness, bukti kunci dan integritas HP, batas percobaan, audit, dan email pemberitahuan. Reset lewat tautan kini juga tidak lagi membuka kunci dari SDM |
 | D79 | Saat mengubah pengumuman, SDM dapat memilih **Tampilkan lagi ke semua Pejuang** (`reset_reads` pada `PATCH /v1/admin/announcements/{id}`): semua catatan buka/baca pengumuman itu dihapus sehingga pengumuman, termasuk pop-up, muncul lagi sebagai belum dibaca dan timer baca dimulai ulang. Form web menyalakannya otomatis bila judul, isi, atau tipe berubah atau pengumuman diaktifkan ulang, dan hanya ditampilkan bila sudah ada Pejuang yang membuka. Jumlah catatan yang dihapus tercatat di audit `announcement.updated` (`reads_reset`). Tanpa pilihan ini status baca tetap | Laporan SDM: pengumuman yang diedit atau diaktifkan ulang tidak muncul lagi di aplikasi bagi Pejuang yang sudah membacanya. Konsekuensi: riwayat siapa membaca versi lama hilang (tersisa jumlahnya di audit); koreksi kecil seperti salah ketik bisa disimpan tanpa reset dengan mematikan pilihannya |
 | D80 | **E-monev 360 derajat.** SDM (`emonev:manage`) membuat periode dengan 1-20 aspek; saat dibuka, pasangan penilai dibentuk dari susunan organisasi: setiap Pejuang aktif yang punya akun menilai rekan satu subdiv, kadiv menilai semua anggota divisinya, dan anggota menilai kadivnya; tidak menilai diri sendiri. Penilaian skala 1-5 per aspek dan komentar opsional (maks 500 karakter), dikirim sekali untuk semua rekan. Sejak dibuka sampai Pejuang mengirim, sesi **aplikasi** ditolak 403 `EMONEV_REQUIRED` untuk fitur selain e-monev, presensi (absen masuk dan pulang, riwayat, wajah, perangkat), `/v1/me`, dan logout, sehingga Pejuang tidak terlambat karena e-monev; Beranda tetap tampil dengan kartu e-monev berwarna oranye sebagai slide pertama, dan tab yang terkunci membuka layar e-monev; web admin tidak dikunci agar SDM tetap bisa mengelola periode. `GET /v1/me` memuat `emonev_pending`. **Kerahasiaan:** nilai hanya disimpan sebagai agregat (`emonev_totals`: jumlah dan banyaknya nilai per Pejuang dan aspek) dan komentar tanpa penilai maupun waktu, disisipkan dalam urutan acak; yang dicatat per penilai hanya bahwa ia sudah mengirim. SDM pun tidak bisa melihat siapa memberi nilai berapa. Hasil (rata-rata per aspek, rata-rata total, komentar) tampil untuk SDM dan Pejuang yang dinilai setelah periode ditutup, dan disembunyikan bila penilainya kurang dari 3. Hanya satu periode terbuka. Audit `emonev.submitted` tanpa nilai | Permintaan pemilik: penilaian 360 derajat per divisi/subdiv yang adil dan rahasia, wajib diisi sebelum memakai aplikasi. Konsekuensi: nilai yang janggal tidak bisa ditelusuri ke penilainya; pengelola database yang bisa membaca WAL atau urutan fisik baris masih bisa mengaitkan waktu kiriman dengan komentar; Pejuang yang bergabung setelah periode dibuka tidak ikut; aplikasi lama tanpa layar e-monev harus diperbarui (naikkan versi minimum) sebelum periode pertama dibuka |
+| D81 | **Role akses buatan super admin.** Akun admin web (peran `sdm`) memegang satu atau lebih role akses (`access_roles`) yang dibuat, diganti nama, dan dihapus super admin di Pengaturan → Role & akses; tiap role berisi toggle dari katalog akses (`permission.Catalog`) dengan syarat ketergantungan. Role penuh "Kepala SDM" memegang semua dan terkunci. Isi awal: Kepala SDM, Rekrutmen, Finance, Pembinaan/Monev, Presensi & Cuti (§3.2). Ubar orang lain memakai izin `salary:manage`. Langkah pool "Tim SDM" diarahkan lewat izin `approval:pool_*` per jenis pengajuan, termasuk notifikasinya. Akses dibaca dari database setiap request, jadi toggle langsung berlaku tanpa keluar. Akun SDM lama menjadi Kepala SDM saat migrasi; akun yang menjadi SDM lewat perintah server juga mendapat role penuh. Kadiv dan Subdiv tetap dari struktur organisasi. Akses baru tetap perlu rilis untuk masuk katalog | Divisi SDM terdiri dari beberapa bagian dengan tanggung jawab berbeda, dan pembagiannya berubah dari waktu ke waktu; super admin perlu bisa mengaturnya tanpa menunggu pengembang |
 | D15 | (Diganti D67, endpoint dihapus.) `/v1/admin/reports/payroll-preview` mewajibkan `attendance:report` dan `payroll:manage` | Respons memuat gaji, sedangkan §7.6 membatasi `base_salary` untuk `sdm` dan pemilik data |
 
 ### 14.2 Pertanyaan yang Harus Dijawab (blokir pekerjaan terkait)

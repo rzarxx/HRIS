@@ -35,8 +35,10 @@ func TestAccountRoleAndMFAPolicy(t *testing.T) {
 	// A2F hanya bisa diatur untuk akun SDM.
 	admin.do(http.MethodPut, policyPath, map[string]any{"required": false}).wantError(t, http.StatusConflict, "ACCOUNT_CHANGE_NOT_ALLOWED")
 
+	// Jadi SDM wajib memilih role akses (D81).
+	admin.do(http.MethodPut, rolePath, map[string]any{"role": "sdm"}).want(t, http.StatusBadRequest)
 	// Jadi SDM: sesi lama dicabut dan peran baru berlaku setelah masuk lagi.
-	admin.do(http.MethodPut, rolePath, map[string]any{"role": "sdm"}).want(t, http.StatusNoContent)
+	admin.do(http.MethodPut, rolePath, map[string]any{"role": "sdm", "access_role_ids": []string{accessRoleID(t, "Kepala SDM")}}).want(t, http.StatusNoContent)
 	targetClient.do(http.MethodGet, "/v1/me", nil).wantError(t, http.StatusUnauthorized, "AUTH_TOKEN_INVALID")
 	again := login(t, srv, target.email, seedPassword)
 	me := data[map[string]any](t, again.do(http.MethodGet, "/v1/me", nil).want(t, http.StatusOK))
@@ -66,7 +68,7 @@ func TestAccountRoleAndMFAPolicy(t *testing.T) {
 		wantError(t, http.StatusConflict, "ACCOUNT_CHANGE_NOT_ALLOWED")
 	head := activeAccount(t, "pejuang", "OPS-LAP")
 	exec(t, `UPDATE users SET role = 'kadiv' WHERE id = $1`, head.userID)
-	admin.do(http.MethodPut, "/v1/admin/users/"+head.userID+"/role", map[string]any{"role": "sdm"}).
+	admin.do(http.MethodPut, "/v1/admin/users/"+head.userID+"/role", map[string]any{"role": "sdm", "access_role_ids": []string{accessRoleID(t, "Kepala SDM")}}).
 		wantError(t, http.StatusConflict, "ACCOUNT_CHANGE_NOT_ALLOWED")
 
 	// Kembali ke Pejuang.

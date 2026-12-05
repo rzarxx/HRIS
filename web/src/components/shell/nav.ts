@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Megaphone,
   Settings,
+  ShieldCheck,
   Smartphone,
   TriangleAlert,
   Wallet,
@@ -79,6 +80,7 @@ export const NAV: NavItem[] = [
   { label: "E-monev", href: "/emonev", icon: ClipboardCheck, permission: "emonev:manage" },
   { label: "Surat Peringatan", href: "/surat-peringatan", icon: TriangleAlert, permission: "warning:manage" },
   { label: "Pengumuman", href: "/pengumuman", icon: Megaphone, permission: "announcement:manage" },
+  { label: "Role & akses", href: "/role-akses", icon: ShieldCheck, permission: "account:manage" },
   { label: "Pengaturan", href: "/pengaturan", icon: Settings },
 ];
 

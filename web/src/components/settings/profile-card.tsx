@@ -12,6 +12,7 @@ import { api } from "@/lib/api-client";
 import { dateTime } from "@/lib/format";
 import { useMe, useSave } from "@/lib/hooks";
 import type { CurrentUser } from "@/lib/types";
+import { accessRolesLabel } from "@/lib/access-roles";
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
@@ -136,7 +137,7 @@ export function ProfileCard() {
         <dt className="text-slate-500">Unit</dt>
         <dd className="col-span-2 text-slate-800">{me ? `${me.subdivision.name} · ${me.division.name}` : "-"}</dd>
         <dt className="text-slate-500">Role</dt>
-        <dd className="col-span-2 text-slate-800 uppercase">{me?.role ?? "-"}</dd>
+        <dd className="col-span-2 text-slate-800">{!me ? "-" : me.role === "sdm" ? `SDM · ${accessRolesLabel(me.access_roles)}` : me.role.toUpperCase()}</dd>
       </dl>
 
       <form onSubmit={submit} noValidate className="mt-5 space-y-4 border-t border-slate-100 pt-4">

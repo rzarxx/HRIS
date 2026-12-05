@@ -3,6 +3,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./api-client";
 import type {
+  AccessRole,
+  PermissionCatalogItem,
   Branch,
   AdminDevice,
   AnnouncementListItem,
@@ -324,6 +326,22 @@ export const usePayrollPeriod = (id: string | null) =>
     queryKey: ["payroll-period", id],
     queryFn: () => api.get<ItemResponse<PayrollPeriodDetail>>(`/admin/payroll/periods/${id}`).then((r) => r.data),
     enabled: !!id,
+  });
+
+// Role akses buatan super admin (D81).
+export const useAccessRoles = (enabled = true) =>
+  useQuery({
+    queryKey: ["access-roles"],
+    queryFn: () => api.get<ListResponse<AccessRole>>("/admin/access-roles").then((r) => r.data),
+    enabled,
+  });
+
+export const usePermissionCatalog = (enabled = true) =>
+  useQuery({
+    queryKey: ["access-roles", "catalog"],
+    queryFn: () => api.get<ListResponse<PermissionCatalogItem>>("/admin/access-roles/catalog").then((r) => r.data),
+    enabled,
+    staleTime: Infinity,
   });
 
 export const useEmonevPeriods = () =>

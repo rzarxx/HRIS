@@ -90,6 +90,8 @@ type Account struct {
 	MFAEnabled bool   `json:"mfa_enabled"`
 	// MFARequired menyatakan A2F wajib untuk akun ini (D60): super admin selalu, SDM sesuai pengaturan.
 	MFARequired bool `json:"mfa_required"`
+	// AccessRoles: role akses akun admin web (D81); kosong untuk peran lain.
+	AccessRoles []auth.Ref `json:"access_roles"`
 }
 
 // Created adalah respons pembuatan Pejuang, memuat kata sandi awal untuk disampaikan SDM (D53).
@@ -296,15 +298,31 @@ type ListParams struct {
 }
 
 func (s *Service) attachAccounts(ctx context.Context, p auth.Principal, employees []Employee, ids []uuid.UUID) error {
-	if !permission.Allows(p.Role, permission.UserManage) || len(ids) == 0 {
+	if !permission.Allows(p.Access(), permission.UserManage) || len(ids) == 0 {
 		return nil
 	}
 	rows, err := s.q.ListEmployeeAccounts(ctx, ids)
 	if err != nil {
 		return err
 	}
+	userIDs := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		userIDs[i] = r.UserID
+	}
+	roleRows, err := s.q.UsersAccessRoles(ctx, userIDs)
+	if err != nil {
+		return err
+	}
+	roles := map[uuid.UUID][]auth.Ref{}
+	for _, r := range roleRows {
+		roles[r.UserID] = append(roles[r.UserID], auth.Ref{ID: r.ID.String(), Name: r.Name})
+	}
 	accounts := make(map[string]*Account, len(rows))
 	for _, r := range rows {
+		accessRoles := roles[r.UserID]
+		if accessRoles == nil {
+			accessRoles = []auth.Ref{}
+		}
 		accounts[r.EmployeeID.String()] = &Account{
 			UserID:      r.UserID.String(),
 			Role:        string(r.Role),
@@ -312,6 +330,7 @@ func (s *Service) attachAccounts(ctx context.Context, p auth.Principal, employee
 			IsLocked:    r.LockedUntil.Valid && r.LockedUntil.Time.After(time.Now()),
 			MFAEnabled:  r.MfaEnabled,
 			MFARequired: permission.RequiresMFA(string(r.Role), r.MfaRequired),
+			AccessRoles: accessRoles,
 		}
 	}
 	for i := range employees {
@@ -424,7 +443,7 @@ func (s *Service) assertShift(ctx context.Context, id uuid.NullUUID) error {
 // Create membuat data Pejuang dan akun aktif dengan kata sandi awal yang wajib diganti (D53).
 func (s *Service) Create(ctx context.Context, p auth.Principal, ip audit.Entry, in Input, now time.Time) (Created, error) {
 	// Selain SDM tidak mengurus ubar: Pejuang dibuat dengan ubar 0 dan SDM yang mengisinya (D34).
-	if !permission.ManagesSalary(p.Role) {
+	if !permission.ManagesSalary(p.Access()) {
 		if in.BaseSalary != "" {
 			return Created{}, httpx.ErrForbidden()
 		}
@@ -550,7 +569,7 @@ func (s *Service) Update(ctx context.Context, p auth.Principal, ip audit.Entry, 
 	if err := decode(&in); err != nil {
 		return Employee{}, err
 	}
-	if !permission.ManagesSalary(p.Role) && in.BaseSalary != current.BaseSalary.StringFixed(2) {
+	if !permission.ManagesSalary(p.Access()) && in.BaseSalary != current.BaseSalary.StringFixed(2) {
 		return Employee{}, httpx.ErrForbidden()
 	}
 	v, err := in.validate(pgconv.WorkDate(time.Now()))
@@ -719,7 +738,7 @@ func present(p auth.Principal, r store.GetEmployeeScopedRow) Employee {
 		FaceEnrolled: r.FaceEnrolled,
 		HasPhoto:     r.PhotoKey.Valid, PhotoUpdatedAt: pgconv.TimeString(r.PhotoUpdatedAt),
 	}
-	if permission.ManagesSalary(p.Role) || r.ID == p.EmployeeID {
+	if permission.ManagesSalary(p.Access()) || r.ID == p.EmployeeID {
 		salary := r.BaseSalary.StringFixed(2)
 		e.BaseSalary = &salary
 	}

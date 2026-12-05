@@ -351,6 +351,8 @@ func (s *Service) SessionState(ctx context.Context, sessionID uuid.UUID) (Sessio
 		UserID:             row.UserID,
 		EmployeeID:         row.EmployeeID,
 		Role:               string(row.Role),
+		AccessFull:         row.AccessFull,
+		AccessPerms:        row.AccessPerms,
 		Client:             row.Client,
 		DeviceID:           row.DeviceID,
 		DeviceActive:       row.DeviceActive,
@@ -363,9 +365,12 @@ func (s *Service) mfaSetupRequired(role string, enabled, accountRequired bool) b
 
 // Me membentuk objek baku GET /v1/me (MASTER.md §7.6).
 type Me struct {
-	UserID             string   `json:"user_id"`
-	EmployeeID         string   `json:"employee_id"`
-	Role               string   `json:"role"`
+	UserID     string `json:"user_id"`
+	EmployeeID string `json:"employee_id"`
+	Role       string `json:"role"`
+	// Bagian SDM (D81); kosong untuk peran selain sdm.
+	// Role akses akun admin web (D81); kosong untuk peran lain.
+	AccessRoles        []Ref    `json:"access_roles"`
 	FullName           string   `json:"full_name"`
 	Nip                string   `json:"nip"`
 	Email              *string  `json:"email"`
@@ -438,6 +443,14 @@ func (s *Service) Me(ctx context.Context, userID, deviceID uuid.UUID) (Me, error
 	if err != nil {
 		return Me{}, err
 	}
+	roles, err := s.q.UserAccessRoles(ctx, userID)
+	if err != nil {
+		return Me{}, err
+	}
+	roleRefs := make([]Ref, len(roles))
+	for i, r := range roles {
+		roleRefs[i] = Ref{ID: r.ID.String(), Name: r.Name}
+	}
 	return Me{
 		EmonevPending:          emonevPending,
 		UserID:                 row.UserID.String(),
@@ -449,7 +462,8 @@ func (s *Service) Me(ctx context.Context, userID, deviceID uuid.UUID) (Me, error
 		Position:               pgconv.TextPtr(row.Position),
 		Subdivision:            Ref{ID: row.SubdivisionID.String(), Name: row.SubdivisionName},
 		Division:               Ref{ID: row.DivisionID.String(), Name: row.DivisionName},
-		Permissions:            permission.Keys(role),
+		AccessRoles:            roleRefs,
+		Permissions:            permission.Keys(permission.Access{Role: role, Full: row.AccessFull, Perms: row.AccessPerms}),
 		MustChangePassword:     row.MustChangePassword,
 		PasswordChangeRequired: row.PasswordChangeRequired,
 		PasswordChangeDueAt:    dueAt(row.MustChangePassword, row.InitialPasswordExpiresAt),
@@ -482,7 +496,7 @@ type ScopeFilter struct {
 // ResolveScope dihitung dari struktur organisasi di DB, bukan dari klaim JWT (MASTER.md §3.1).
 func (s *Service) ResolveScope(ctx context.Context, p Principal, key string) (ScopeFilter, error) {
 	head := uuid.NullUUID{UUID: p.EmployeeID, Valid: true}
-	switch permission.ScopeOf(p.Role, key) {
+	switch permission.ScopeOf(p.Access(), key) {
 	case permission.ScopeAll:
 		return ScopeFilter{All: true}, nil
 	case permission.ScopeSubdivision:

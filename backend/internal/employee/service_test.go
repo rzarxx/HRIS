@@ -154,7 +154,7 @@ func TestChildrenVisibility(t *testing.T) {
 		p    auth.Principal
 		want bool
 	}{
-		{"sdm", auth.Principal{Role: permission.RoleSDM, EmployeeID: uuid.New()}, true},
+		{"sdm presensi", auth.Principal{Role: permission.RoleSDM, AccessPerms: []string{permission.AttendanceRead, permission.EmployeeRead}, EmployeeID: uuid.New()}, true},
 		{"super admin", auth.Principal{Role: permission.RoleSuperadmin, EmployeeID: uuid.New()}, true},
 		{"kadiv", auth.Principal{Role: permission.RoleKadiv, EmployeeID: uuid.New()}, false},
 		{"subdiv", auth.Principal{Role: permission.RoleSubdiv, EmployeeID: uuid.New()}, false},
@@ -167,7 +167,7 @@ func TestChildrenVisibility(t *testing.T) {
 	}
 }
 
-// base_salary hanya untuk sdm dan pemilik data (MASTER.md §7.6).
+// base_salary hanya untuk role dengan salary:manage dan pemilik data (MASTER.md §7.6, D81).
 func TestSalaryVisibility(t *testing.T) {
 	owner := uuid.New()
 	row := store.GetEmployeeScopedRow{ID: owner}
@@ -176,7 +176,9 @@ func TestSalaryVisibility(t *testing.T) {
 		p    auth.Principal
 		want bool
 	}{
-		{"sdm", auth.Principal{Role: permission.RoleSDM, EmployeeID: uuid.New()}, true},
+		{"kepala sdm", auth.Principal{Role: permission.RoleSDM, AccessFull: true, EmployeeID: uuid.New()}, true},
+		{"sdm finance", auth.Principal{Role: permission.RoleSDM, AccessPerms: []string{permission.SalaryManage, permission.EmployeeRead}, EmployeeID: uuid.New()}, true},
+		{"sdm presensi", auth.Principal{Role: permission.RoleSDM, AccessPerms: []string{permission.AttendanceRead, permission.EmployeeRead}, EmployeeID: uuid.New()}, false},
 		{"kadiv lain", auth.Principal{Role: permission.RoleKadiv, EmployeeID: uuid.New()}, false},
 		{"subdiv lain", auth.Principal{Role: permission.RoleSubdiv, EmployeeID: uuid.New()}, false},
 		{"pemilik data", auth.Principal{Role: permission.RoleSubdiv, EmployeeID: owner}, true},
